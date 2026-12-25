@@ -37,8 +37,8 @@ android {
 
     packaging {
         jniLibs {
-            // Both sherpa-onnx and onnxruntime-android ship libonnxruntime.so.
-            // Keep one copy; sherpa-onnx v1.13.5 bundles ONNX Runtime 1.27.x.
+            // Duplicate native runtimes are resolved here; the merge task below
+            // explicitly installs the Microsoft runtime matching the Java JNI.
             pickFirsts += setOf("**/libonnxruntime.so")
         }
         resources {
@@ -76,4 +76,34 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+
+/*
+ * Sherpa and ONNX Runtime both bundle libonnxruntime.so. pickFirst alone
+ * may select Sherpa's private build, which does not export OrtGetApiBase.
+ * Always use the Microsoft AAR's runtime with its own Java JNI library.
+ */
+val ortNativeRuntime by configurations.creating {
+    isTransitive = false
+}
+dependencies {
+    add(ortNativeRuntime.name, "com.microsoft.onnxruntime:onnxruntime-android:1.27.0@aar")
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach {
+    doLast {
+        val aar = ortNativeRuntime.singleFile
+        val merged = outputs.files.asFileTree.matching { include("**/libonnxruntime.so") }.files
+        check(merged.isNotEmpty()) { "No merged ONNX Runtime libraries found" }
+        java.util.zip.ZipFile(aar).use { zip ->
+            merged.forEach { target ->
+                val abi = target.parentFile.name
+                val entry = zip.getEntry("jni/$abi/libonnxruntime.so")
+                    ?: error("Microsoft ONNX Runtime missing for $abi")
+                zip.getInputStream(entry).use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
 }
