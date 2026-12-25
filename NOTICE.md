@@ -8,7 +8,7 @@ repository or APK; the app downloads them from their public release locations.
 | sherpa-onnx v1.13.5 (runtime, Amharic/Whisper/VAD/Piper TTS support) | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
 | ONNX Runtime 1.27.0 (Android) | MIT | https://github.com/microsoft/onnxruntime |
 | Whisper tiny multilingual (OpenAI), sherpa-onnx ONNX export, int8 | MIT (model weights) | https://github.com/openai/whisper , https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models |
-| Whisper tiny model files in `sherpa-onnx-whisper-tiny.tar.bz2` | MIT (OpenAI Whisper) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models |
+| Whisper tiny model files (`tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, `tiny-tokens.txt`; also in `sherpa-onnx-whisper-tiny.tar.bz2`) | MIT (OpenAI Whisper) | https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny , https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models |
 | Silero VAD | MIT | https://github.com/snakers4/silero-vad |
 | Piper voice `fa_IR-gyro-medium` (int8) + espeak-ng data | Model card: dataset https://github.com/gyroing ; check the dataset/voice terms before redistribution. Piper is MIT. | https://github.com/rhasspy/piper , https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models |
 | eSpeak NG data (inside the Piper voice package) | GPL-3.0 (data/tool) — included only inside the downloaded voice archive, not linked into the app | https://github.com/espeak-ng/espeak-ng |

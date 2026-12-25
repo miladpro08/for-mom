@@ -25,7 +25,7 @@ object Benchmark {
             val processor = DubProcessor(engines)
             val lines = ArrayList<String>()
 
-            lines += "For Mom benchmark v1.0.0"
+            lines += "For Mom benchmark v1.0.1"
             lines += "Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})"
             lines += "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
             lines += "ABI: ${Build.SUPPORTED_ABIS.joinToString(", ")}"
