@@ -79,7 +79,7 @@ class OverlayController(
             val orig = original?.trim().orEmpty()
             if (orig.isNotEmpty() && orig != persian.trim()) {
                 originalView?.text = orig
-                originalView?.visibility = View.GONE
+                originalView?.visibility = View.VISIBLE
             } else {
                 originalView?.visibility = View.GONE
             }
