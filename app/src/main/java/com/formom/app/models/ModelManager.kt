@@ -22,6 +22,12 @@ import java.util.Locale
 object ModelManager {
     private const val TAG = "ModelManager"
     private const val MIN_FREE_EXTRA = 300L * 1024 * 1024
+    private const val MAX_ATTEMPTS = 5
+    private const val MAX_REDIRECTS = 6
+    private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+    /** HTTP error status; the downloader uses the code to decide whether a retry can help. */
+    private class HttpStatusException(val code: Int, message: String) : IOException(message)
 
     data class Part(val id: String, val title: String, val bytes: Long, val ready: Boolean)
     data class Status(val parts: List<Part>, val totalBytes: Long, val missingBytes: Long, val ready: Boolean)
@@ -71,27 +77,53 @@ object ModelManager {
         val total = st.totalBytes
         fun progress(done: Long, label: String) = onProgress((completed + done).coerceAtMost(total), total, label)
 
-        // 1. Whisper tiny (archive)
+        // 1. Whisper tiny: direct files from Hugging Face first, GitHub archive as fallback
         if (!ModelCatalog.whisperReady(root)) {
             deleteIfExists(File(root, ModelCatalog.WHISPER_DIR))
-            val tar = File(context.cacheDir, "whisper-tiny.tar.bz2")
+            val tmp = File(root, ".tmp-whisper")
+            deleteIfExists(tmp)
+            var directOk = false
             try {
-                download(ModelCatalog.URL_WHISPER, tar, ModelCatalog.WHISPER_TAR_BYTES) { done ->
-                    progress(done, "Whisper speech model — downloading ${percent(done, ModelCatalog.WHISPER_TAR_BYTES)}")
+                var whisperDone = 0L
+                for (f in ModelCatalog.WHISPER_FILES) {
+                    val dest = ModelCatalog.file(tmp, f.relPath)
+                    downloadAny(f.urls, dest, f.bytes) { partDone ->
+                        val shown = (whisperDone + partDone).coerceAtMost(ModelCatalog.WHISPER_TAR_BYTES)
+                        progress(shown, "Whisper speech model — downloading ${percent(shown, ModelCatalog.WHISPER_TAR_BYTES)}")
+                    }
+                    whisperDone += f.bytes
                 }
-                progress(ModelCatalog.WHISPER_TAR_BYTES, "Whisper speech model — extracting…")
-                val tmp = File(root, ".tmp-whisper")
-                val wanted = mapOf(
-                    "sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx" to "tiny-encoder.int8.onnx",
-                    "sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx" to "tiny-decoder.int8.onnx",
-                    "sherpa-onnx-whisper-tiny/tiny-tokens.txt" to "tiny-tokens.txt"
-                )
-                extractTarBz2(tar, tmp) { name -> wanted[name] }
-                if (!ModelCatalog.whisperReady(tmp)) throw IOException("The Whisper model archive was not valid. Please try the download again.")
-                replaceDir(tmp, File(root, ModelCatalog.WHISPER_DIR))
-            } finally {
-                tar.delete()
+                if (ModelCatalog.whisperDirReady(tmp)) {
+                    replaceDir(tmp, File(root, ModelCatalog.WHISPER_DIR))
+                    directOk = true
+                } else {
+                    Log.w(TAG, "Whisper direct download was incomplete; trying the archive")
+                    deleteIfExists(tmp)
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Whisper direct download failed (${e.message}); trying the archive")
+                deleteIfExists(tmp)
             }
+            if (!directOk) {
+                val tar = File(context.cacheDir, "whisper-tiny.tar.bz2")
+                try {
+                    downloadAny(listOf(ModelCatalog.URL_WHISPER), tar, ModelCatalog.WHISPER_TAR_BYTES) { done ->
+                        progress(done, "Whisper speech model — downloading ${percent(done, ModelCatalog.WHISPER_TAR_BYTES)}")
+                    }
+                    progress(ModelCatalog.WHISPER_TAR_BYTES, "Whisper speech model — extracting…")
+                    val wanted = mapOf(
+                        "sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx" to ModelCatalog.WHISPER_ENCODER_FILE,
+                        "sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx" to ModelCatalog.WHISPER_DECODER_FILE,
+                        "sherpa-onnx-whisper-tiny/tiny-tokens.txt" to ModelCatalog.WHISPER_TOKENS_FILE
+                    )
+                    extractTarBz2(tar, tmp) { name -> wanted[name] }
+                    if (!ModelCatalog.whisperDirReady(tmp)) throw IOException("The Whisper model archive was not valid. Please try the download again.")
+                    replaceDir(tmp, File(root, ModelCatalog.WHISPER_DIR))
+                } finally {
+                    tar.delete()
+                }
+            }
+            deleteIfExists(tmp)
         }
         completed += ModelCatalog.WHISPER_TAR_BYTES
         onProgress(completed, total, "Whisper ready")
@@ -100,7 +132,7 @@ object ModelManager {
         if (!ModelCatalog.vadReady(root)) {
             val dest = ModelCatalog.file(root, ModelCatalog.VAD_PATH)
             deleteIfExists(dest)
-            download(ModelCatalog.URL_VAD, dest, ModelCatalog.VAD_BYTES) { done ->
+            downloadAny(listOf(ModelCatalog.URL_VAD), dest, ModelCatalog.VAD_BYTES) { done ->
                 progress(done, "Voice detector — downloading ${percent(done, ModelCatalog.VAD_BYTES)}")
             }
             if (!ModelCatalog.vadReady(root)) throw IOException("Voice detector download was incomplete. Please try again.")
@@ -112,7 +144,7 @@ object ModelManager {
         if (!ModelCatalog.ttsReady(root)) {
             val tar = File(context.cacheDir, "vits-piper-fa.tar.bz2")
             try {
-                download(ModelCatalog.URL_TTS, tar, ModelCatalog.TTS_TAR_BYTES) { done ->
+                downloadAny(listOf(ModelCatalog.URL_TTS), tar, ModelCatalog.TTS_TAR_BYTES) { done ->
                     progress(done, "Persian voice — downloading ${percent(done, ModelCatalog.TTS_TAR_BYTES)}")
                 }
                 progress(ModelCatalog.TTS_TAR_BYTES, "Persian voice — extracting…")
@@ -124,7 +156,7 @@ object ModelManager {
                         null
                     }
                 }
-                if (!ModelCatalog.ttsReady(tmp)) throw IOException("The Persian voice archive was not valid. Please try the download again.")
+                if (!ModelCatalog.ttsDirReady(tmp)) throw IOException("The Persian voice archive was not valid. Please try the download again.")
                 val ttsParent = File(root, "tts").apply { mkdirs() }
                 val target = File(ttsParent, "vits-piper-fa_IR-gyro-medium-int8")
                 deleteIfExists(target)
@@ -143,7 +175,7 @@ object ModelManager {
             val dest = ModelCatalog.file(root, f.relPath)
             if (!(dest.isFile && dest.length() == f.bytes)) {
                 deleteIfExists(dest)
-                download(f.url, dest, f.bytes) { done ->
+                downloadAny(f.urls, dest, f.bytes) { done ->
                     progress(mtDone + done, "Translator — downloading ${percent(done, f.bytes)}")
                 }
                 if (!(dest.isFile && dest.length() == f.bytes)) throw IOException("Translator download was incomplete. Please try again.")
@@ -178,10 +210,67 @@ object ModelManager {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 30_000
         conn.readTimeout = 60_000
-        conn.instanceFollowRedirects = true
+        // Redirects are followed by hand so 308 (used by mirrors) works on every Android version.
+        conn.instanceFollowRedirects = false
         conn.setRequestProperty("User-Agent", "for-mom/1.0 (Android)")
         if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=$rangeStart-")
         return conn
+    }
+
+    private fun connectFollowingRedirects(url: String, rangeStart: Long): HttpURLConnection {
+        var current = url
+        var redirects = 0
+        while (true) {
+            val conn = openConnection(current, rangeStart)
+            val code = conn.responseCode
+            if (code in REDIRECT_CODES) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrEmpty() || redirects >= MAX_REDIRECTS) {
+                    throw IOException("Download failed (HTTP $code). Check your internet connection and try again.")
+                }
+                current = URL(URL(current), location).toString()
+                redirects++
+                continue
+            }
+            return conn
+        }
+    }
+
+    /**
+     * Downloads [dest] from the first URL in [urls] that works. Each URL is tried
+     * up to [MAX_ATTEMPTS] times; a dropped connection resumes from the .part file.
+     */
+    private fun downloadAny(urls: List<String>, dest: File, expectedBytes: Long, onPartBytes: (Long) -> Unit) {
+        var lastError: IOException? = null
+        for (url in urls) {
+            var attempt = 0
+            while (attempt < MAX_ATTEMPTS) {
+                attempt++
+                try {
+                    download(url, dest, expectedBytes, onPartBytes)
+                    return
+                } catch (e: HttpStatusException) {
+                    lastError = e
+                    Log.w(TAG, "Download failed (HTTP ${e.code}) from $url (attempt $attempt)")
+                    // 4xx (except 408/429) means this source is not usable: try the next source.
+                    if (e.code == 408 || e.code == 429 || e.code >= 500) sleepBeforeRetry(attempt) else break
+                } catch (e: IOException) {
+                    lastError = e
+                    Log.w(TAG, "Download attempt $attempt failed from $url: ${e.message}")
+                    sleepBeforeRetry(attempt)
+                }
+            }
+        }
+        throw IOException(lastError?.message ?: "Download failed. Check your internet connection and try again.")
+    }
+
+    private fun sleepBeforeRetry(attempt: Int) {
+        try {
+            Thread.sleep(minOf(4000L, 500L * attempt))
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     private fun download(url: String, dest: File, expectedBytes: Long, onPartBytes: (Long) -> Unit) {
@@ -193,19 +282,19 @@ object ModelManager {
             have = 0
         }
 
-        var conn = openConnection(url, have)
+        var conn = connectFollowingRedirects(url, have)
         var code = conn.responseCode
         if (code == 416) {
             conn.disconnect()
             part.delete()
             have = 0
-            conn = openConnection(url, 0)
+            conn = connectFollowingRedirects(url, 0)
             code = conn.responseCode
         }
         if (code == 200) have = 0 // server ignored the range request: start over
         if (code != 200 && code != 206) {
             conn.disconnect()
-            throw IOException("Download failed (HTTP $code). Check your internet connection and try again.")
+            throw HttpStatusException(code, "Download failed (HTTP $code). Check your internet connection and try again.")
         }
         try {
             conn.inputStream.use { input ->
