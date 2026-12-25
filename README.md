@@ -65,11 +65,11 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 ## Install and first run
 
 1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download
-   `for-mom-1.0.0.apk`.
+   `for-mom-1.0.1.apk` (package `com.formom.app`; version 1.0.1 installs over 1.0.0).
 2. Open the file. If Android asks, allow “Install unknown apps” for the browser/file manager.
 3. Open **For Mom**.
-4. **Step 1 – Download models.** Tap *Download models* (about 264 MB). Keep this screen open on
-   Wi-Fi until it finishes. The app verifies every file size.
+4. **Step 1 – Download models.** Tap *Download models* (about 251–264 MB). Keep this screen
+   open on Wi-Fi until it finishes. The app verifies every file size.
 5. **Step 2 – Permissions.** Tap *Grant permissions*:
    - Allow **Notifications** (Android 13+).
    - Allow **Microphone / Audio capture**. Android calls the `RECORD_AUDIO` permission
@@ -118,9 +118,9 @@ This is only a correctness/timing sanity check; the Mi 9T Pro numbers are not kn
 
 Unit-level sandbox checks that passed:
 
-- Gradle unit tests (11): BPE tokenizer parity with Hugging Face `tokenizers` on the real
+- Gradle unit tests (16): BPE tokenizer parity with Hugging Face `tokenizers` on the real
   `tokenizer_source.json` (6 sentences + Persian decode vectors), streaming resampler, hallucination
-  filter, Persian text chunking.
+  filter, Persian text chunking, model folder checks, model URL lists.
 - Python end-to-end run with the same model files: English WAV → Whisper (`lang=en`, correct
   transcript) → Marian en-fa → Piper Persian TTS → audio.
 
@@ -131,14 +131,16 @@ overlay behaviour, audio output quality and MIUI-specific restrictions.
 
 | Component | Model | Files / size | Source |
 |---|---|---|---|
-| Speech recognition + language ID + translate-to-English | Whisper tiny multilingual, int8 (sherpa-onnx export) | 3 files, archive 116.2 MB | k2-fsa/sherpa-onnx releases (`asr-models`) |
+| Speech recognition + language ID + translate-to-English | Whisper tiny multilingual, int8 (sherpa-onnx export) | 3 files, 103.6 MB (archive 116.2 MB fallback) | Hugging Face `csukuangfj/sherpa-onnx-whisper-tiny` (main), `hf-mirror.com` and k2-fsa/sherpa-onnx releases (`asr-models`, fallback) |
 | Voice activity detection | Silero VAD | 0.64 MB | k2-fsa/sherpa-onnx releases |
 | Persian speech synthesis | Piper `fa_IR-gyro-medium` int8 + espeak-ng data | archive 21.0 MB (model 18.3 MB) | k2-fsa/sherpa-onnx releases (`tts-models`) |
-| English → Persian translation | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | 5 files, 125.8 MB | Hugging Face |
+| English → Persian translation | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | 5 files, 125.8 MB | Hugging Face (main), `hf-mirror.com` |
 | Engine | sherpa-onnx v1.13.5 (JitPack) + ONNX Runtime Android 1.27.0 | in APK | JitPack / Maven Central |
 
-Total download ≈ 264 MB. Stored under the app's private files directory. After installation no
-network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
+Total download ≈ 251 MB (Whisper direct files 103.6 MB) or up to 264 MB with the Whisper archive
+fallback. Stored under the app's private files directory; the download also needs about 300 MB
+of extra free space. If one source fails, the app tries the next source and resumes a dropped
+connection from the last saved byte. After installation no network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
 
 ## Privacy and permissions
 
@@ -179,7 +181,7 @@ gradle testDebugUnitTest -Dmarian.dir=/path/to/marian
 ```
 
 GitHub Actions (`.github/workflows/android.yml`) fetches the benchmark clip, runs the tests,
-builds the APK and publishes it to the `v1.0.0` GitHub release on each push to `main`.
+builds the APK and publishes it to the `v1.0.1` GitHub release on each push to `main`.
 (The Gradle wrapper JAR and the benchmark WAV are not stored in the repository; CI fetches the
 WAV and installs Gradle 8.7.)
 
