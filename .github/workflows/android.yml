@@ -56,36 +56,11 @@ jobs:
         run: gradle --no-daemon assembleDebug
 
       - name: Prepare APK file
-        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.2-diagnostic.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: for-mom-apk
-          path: for-mom-1.0.1.apk
+          name: for-mom-diagnostic
+          path: for-mom-1.0.2-diagnostic.apk
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.1
-          name: For Mom v1.0.1
-          make_latest: true
-          fail_on_unmatched_files: true
-          body: |
-            For Mom v1.0.1 (package `com.formom.app`, Android 10+). Fixes the model download:
-            Whisper and the Persian voice now pass the file check after download; the app
-            retries and resumes downloads, follows mirror redirects, and uses Hugging Face
-            as the main source for the Whisper model (GitHub release archive as fallback).
-
-            This APK is signed with the Android debug key, so it installs directly on a phone.
-            It contains the app only; the AI models (about 264 MB) are downloaded from inside the app on first run.
-
-            - Live dubbing of internal playback audio (Android 10+ playback capture, no microphone)
-            - Floating start/stop button and Persian subtitle overlay
-            - Offline Whisper tiny speech recognition, English → Persian translation, offline Persian voice
-            - File-dubbing mode for videos and audio files
-            - On-phone benchmark screen
-
-            Read the README for permissions, app limits and the device test checklist.
-            Not yet verified on a physical phone; the benchmark must be run on the phone.
-          files: for-mom-1.0.1.apk
