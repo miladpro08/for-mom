@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -95,7 +97,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
         val aar = ortNativeRuntime.singleFile
         val merged = outputs.files.asFileTree.matching { include("**/libonnxruntime.so") }.files
         check(merged.isNotEmpty()) { "No merged ONNX Runtime libraries found" }
-        java.util.zip.ZipFile(aar).use { zip ->
+        ZipFile(aar).use { zip ->
             merged.forEach { target ->
                 val abi = target.parentFile.name
                 val entry = zip.getEntry("jni/$abi/libonnxruntime.so")
