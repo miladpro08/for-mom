@@ -10,9 +10,12 @@ import java.io.File
 object ModelCatalog {
     // Whisper tiny multilingual (sherpa-onnx export, int8)
     const val WHISPER_DIR = "whisper"
-    const val WHISPER_ENCODER = "whisper/tiny-encoder.int8.onnx"
-    const val WHISPER_DECODER = "whisper/tiny-decoder.int8.onnx"
-    const val WHISPER_TOKENS = "whisper/tiny-tokens.txt"
+    const val WHISPER_ENCODER_FILE = "tiny-encoder.int8.onnx"
+    const val WHISPER_DECODER_FILE = "tiny-decoder.int8.onnx"
+    const val WHISPER_TOKENS_FILE = "tiny-tokens.txt"
+    const val WHISPER_ENCODER = "$WHISPER_DIR/$WHISPER_ENCODER_FILE"
+    const val WHISPER_DECODER = "$WHISPER_DIR/$WHISPER_DECODER_FILE"
+    const val WHISPER_TOKENS = "$WHISPER_DIR/$WHISPER_TOKENS_FILE"
     const val WHISPER_TAR_BYTES = 116_204_861L
     const val WHISPER_ENCODER_BYTES = 12_937_772L
     const val WHISPER_DECODER_BYTES = 89_855_401L
@@ -24,7 +27,8 @@ object ModelCatalog {
 
     // Persian Piper voice (gyro medium, int8) with espeak-ng data
     const val TTS_DIR = "tts/vits-piper-fa_IR-gyro-medium-int8"
-    const val TTS_MODEL = "$TTS_DIR/fa_IR-gyro-medium.onnx"
+    const val TTS_MODEL_FILE = "fa_IR-gyro-medium.onnx"
+    const val TTS_MODEL = "$TTS_DIR/$TTS_MODEL_FILE"
     const val TTS_TOKENS = "$TTS_DIR/tokens.txt"
     const val TTS_ESPEAK_DIR = "$TTS_DIR/espeak-ng-data"
     const val TTS_TAR_BYTES = 20_964_438L
@@ -43,6 +47,12 @@ object ModelCatalog {
     const val MT_TOKENIZER_SOURCE_BYTES = 4_293_790L
     const val MT_TOKENIZER_TARGET_BYTES = 4_293_790L
 
+    // Whisper tiny: direct files from Hugging Face (first choice) with hf-mirror
+    // and the GitHub release archive (second choice in ModelManager).
+    const val URL_WHISPER_HF =
+        "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main"
+    const val URL_WHISPER_HF_MIRROR =
+        "https://hf-mirror.com/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main"
     const val URL_WHISPER =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
     const val URL_VAD =
@@ -51,21 +61,42 @@ object ModelCatalog {
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2"
     const val URL_MT_BASE =
         "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/main/onnx-int8"
+    const val URL_MT_MIRROR_BASE =
+        "https://hf-mirror.com/omid1989ahmadi/marian-en-fa/resolve/main/onnx-int8"
 
     const val TTS_ARCHIVE_PREFIX = "vits-piper-fa_IR-gyro-medium-int8/"
 
-    data class DirectFile(val url: String, val relPath: String, val bytes: Long)
+    /** One file to download; [urls] are tried in order (first is the main source). */
+    data class DirectFile(val urls: List<String>, val relPath: String, val bytes: Long)
+
+    /** Three Whisper files with paths relative to the whisper folder. */
+    val WHISPER_FILES = listOf(
+        DirectFile(
+            listOf("$URL_WHISPER_HF/$WHISPER_ENCODER_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_ENCODER_FILE"),
+            WHISPER_ENCODER_FILE,
+            WHISPER_ENCODER_BYTES
+        ),
+        DirectFile(
+            listOf("$URL_WHISPER_HF/$WHISPER_DECODER_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_DECODER_FILE"),
+            WHISPER_DECODER_FILE,
+            WHISPER_DECODER_BYTES
+        ),
+        DirectFile(
+            listOf("$URL_WHISPER_HF/$WHISPER_TOKENS_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_TOKENS_FILE"),
+            WHISPER_TOKENS_FILE,
+            WHISPER_TOKENS_BYTES
+        )
+    )
+
+    private fun mtFile(name: String, relPath: String, bytes: Long) =
+        DirectFile(listOf("$URL_MT_BASE/$name", "$URL_MT_MIRROR_BASE/$name"), relPath, bytes)
 
     val MT_FILES = listOf(
-        DirectFile("$URL_MT_BASE/encoder_model_quantized.onnx", MT_ENCODER, MT_ENCODER_BYTES),
-        DirectFile("$URL_MT_BASE/decoder_model_quantized.onnx", MT_DECODER, MT_DECODER_BYTES),
-        DirectFile(
-            "$URL_MT_BASE/decoder_with_past_model_quantized.onnx",
-            MT_DECODER_WITH_PAST,
-            MT_DECODER_WITH_PAST_BYTES
-        ),
-        DirectFile("$URL_MT_BASE/tokenizer_source.json", MT_TOKENIZER_SOURCE, MT_TOKENIZER_SOURCE_BYTES),
-        DirectFile("$URL_MT_BASE/tokenizer_target.json", MT_TOKENIZER_TARGET, MT_TOKENIZER_TARGET_BYTES)
+        mtFile("encoder_model_quantized.onnx", MT_ENCODER, MT_ENCODER_BYTES),
+        mtFile("decoder_model_quantized.onnx", MT_DECODER, MT_DECODER_BYTES),
+        mtFile("decoder_with_past_model_quantized.onnx", MT_DECODER_WITH_PAST, MT_DECODER_WITH_PAST_BYTES),
+        mtFile("tokenizer_source.json", MT_TOKENIZER_SOURCE, MT_TOKENIZER_SOURCE_BYTES),
+        mtFile("tokenizer_target.json", MT_TOKENIZER_TARGET, MT_TOKENIZER_TARGET_BYTES)
     )
 
     /** Total bytes the app downloads (smaller than the installed size because archives are compressed). */
@@ -74,17 +105,23 @@ object ModelCatalog {
 
     fun file(root: File, relPath: String): File = File(root, relPath)
 
-    fun whisperReady(root: File): Boolean =
-        hasExactSize(file(root, WHISPER_ENCODER), WHISPER_ENCODER_BYTES) &&
-            hasExactSize(file(root, WHISPER_DECODER), WHISPER_DECODER_BYTES) &&
-            hasExactSize(file(root, WHISPER_TOKENS), WHISPER_TOKENS_BYTES)
+    /** Checks a folder that already holds the final Whisper files (used for the temp folder). */
+    fun whisperDirReady(dir: File): Boolean =
+        hasExactSize(File(dir, WHISPER_ENCODER_FILE), WHISPER_ENCODER_BYTES) &&
+            hasExactSize(File(dir, WHISPER_DECODER_FILE), WHISPER_DECODER_BYTES) &&
+            hasExactSize(File(dir, WHISPER_TOKENS_FILE), WHISPER_TOKENS_BYTES)
+
+    fun whisperReady(root: File): Boolean = whisperDirReady(File(root, WHISPER_DIR))
 
     fun vadReady(root: File): Boolean = hasExactSize(file(root, VAD_PATH), VAD_BYTES)
 
-    fun ttsReady(root: File): Boolean =
-        hasExactSize(file(root, TTS_MODEL), TTS_MODEL_BYTES) &&
-            file(root, TTS_TOKENS).length() > 500 &&
-            File(file(root, TTS_ESPEAK_DIR), "fa_dict").exists()
+    /** Checks a folder that already holds the final Persian voice files (used for the temp folder). */
+    fun ttsDirReady(dir: File): Boolean =
+        hasExactSize(File(dir, TTS_MODEL_FILE), TTS_MODEL_BYTES) &&
+            File(dir, "tokens.txt").length() > 500 &&
+            File(File(dir, "espeak-ng-data"), "fa_dict").exists()
+
+    fun ttsReady(root: File): Boolean = ttsDirReady(File(root, TTS_DIR))
 
     fun mtReady(root: File): Boolean = MT_FILES.all { hasExactSize(file(root, it.relPath), it.bytes) }
 
