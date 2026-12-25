@@ -47,13 +47,16 @@ class Engines private constructor(
                 throw IllegalStateException("AI models are not installed yet. Download them first.")
             }
             val asrThreads = recommendedThreads()
+            EngineDiagnostics.stage(context, "Whisper ASR: loading")
             val asr = WhisperAsr.create(dir, "transcribe", asrThreads)
+            EngineDiagnostics.stage(context, "Whisper ASR: loaded; Marian translation: loading")
             val translator = try {
                 MarianTranslator.load(dir, 2)
             } catch (e: Exception) {
                 asr.close()
                 throw e
             }
+            EngineDiagnostics.stage(context, "Marian translation: loaded; Persian TTS: loading")
             val tts = try {
                 PersianTts.load(dir, 2)
             } catch (e: Exception) {
@@ -61,6 +64,7 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
+            EngineDiagnostics.stage(context, "All engines loaded")
             return Engines(
                 modelsDir = dir,
                 asrThreads = asrThreads,
