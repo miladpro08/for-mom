@@ -81,15 +81,29 @@ dependencies {
 }
 
 /*
- * Sherpa and ONNX Runtime both bundle libonnxruntime.so. pickFirst alone
- * may select Sherpa's private build, which does not export OrtGetApiBase.
- * Always use the Microsoft AAR's runtime with its own Java JNI library.
+ * Keep Sherpa's private ONNX runtime separate from Microsoft's Java runtime.
+ * Both AARs use the same filename but require different exported symbols.
  */
 val ortNativeRuntime by configurations.creating {
     isTransitive = false
 }
+val sherpaNativeRuntime by configurations.creating
 dependencies {
     add(ortNativeRuntime.name, "com.microsoft.onnxruntime:onnxruntime-android:1.27.0@aar")
+    add(sherpaNativeRuntime.name, "com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
+}
+
+// Equal-length ELF string replacement preserves offsets in the dynamic string table.
+fun renameSherpaRuntime(bytes: ByteArray): ByteArray {
+    val old = "libonnxruntime.so".toByteArray()
+    val replacement = "libonnxsherpaX.so".toByteArray()
+    check(old.size == replacement.size)
+    for (i in 0..(bytes.size - old.size)) {
+        if (old.indices.all { bytes[i + it] == old[it] }) {
+            replacement.copyInto(bytes, i)
+        }
+    }
+    return bytes
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach {
@@ -97,12 +111,28 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
         val aar = ortNativeRuntime.singleFile
         val merged = outputs.files.asFileTree.matching { include("**/libonnxruntime.so") }.files
         check(merged.isNotEmpty()) { "No merged ONNX Runtime libraries found" }
-        ZipFile(aar).use { zip ->
+        val sherpaAars = sherpaNativeRuntime.resolve().filter { it.extension == "aar" }
+        ZipFile(aar).use { microsoft ->
             merged.forEach { target ->
                 val abi = target.parentFile.name
-                val entry = zip.getEntry("jni/$abi/libonnxruntime.so")
+                val runtimePath = "jni/$abi/libonnxruntime.so"
+                val sherpaAar = sherpaAars.firstOrNull { file ->
+                    ZipFile(file).use { zip ->
+                        zip.getEntry("jni/$abi/libsherpa-onnx-jni.so") != null &&
+                            zip.getEntry(runtimePath) != null
+                    }
+                } ?: error("Sherpa runtime not found in AAR for $abi")
+                ZipFile(sherpaAar).use { sherpa ->
+                    val entry = sherpa.getEntry(runtimePath)
+                    val bytes = sherpa.getInputStream(entry).use { it.readBytes() }
+                    target.resolveSibling("libonnxsherpaX.so").writeBytes(renameSherpaRuntime(bytes))
+                }
+                val sherpaJni = target.resolveSibling("libsherpa-onnx-jni.so")
+                check(sherpaJni.exists()) { "Sherpa JNI missing for $abi" }
+                sherpaJni.writeBytes(renameSherpaRuntime(sherpaJni.readBytes()))
+                val entry = microsoft.getEntry(runtimePath)
                     ?: error("Microsoft ONNX Runtime missing for $abi")
-                zip.getInputStream(entry).use { input ->
+                microsoft.getInputStream(entry).use { input ->
                     target.outputStream().use { output -> input.copyTo(output) }
                 }
             }
