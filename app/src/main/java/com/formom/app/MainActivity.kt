@@ -66,6 +66,10 @@ class MainActivity : AppCompatActivity() {
         tvLog = findViewById(R.id.tvLog)
         btnShare = findViewById(R.id.btnShare)
 
+        com.formom.app.pipeline.EngineDiagnostics.last(this)?.let { stage ->
+            appendLog("Last engine stage: $stage")
+        }
+
         btnDownloadModels.setOnClickListener { startDownload() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
@@ -230,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         if (!ensureModels()) return
         busy = true
         updateUi()
+        com.formom.app.pipeline.EngineDiagnostics.stage(this, "Benchmark starting")
         appendLog("Running benchmark (ASR → translation → Persian voice)… keep the screen on.")
         lifecycleScope.launch {
             val report = try {
