@@ -9,9 +9,9 @@ Standalone Android app (package `com.formom.app`, Android 10+) that turns suppor
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: this build was compiled and its unit tests and components were verified remotely.
-> It has **not yet been run on a physical phone**. The Xiaomi Mi 9T Pro benchmark must be run
-> on the phone with the built-in Benchmark button (see [Benchmark](#benchmark)).
+> Status: live direct-to-Persian online translation is being integrated and is not yet a release.
+> The current feature branch is undergoing compile/unit-test checks. No APK is being built at this
+> intermediate stage, and no physical-phone YouTube playback test has been completed.
 
 ## What it does
 
