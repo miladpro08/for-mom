@@ -27,6 +27,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -49,7 +50,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
     private lateinit var webView: WebView
 
     private var loadJob: Job? = null
-    private var captions: List<Caption> = emptyList()
+    private val captions = CopyOnWriteArrayList<Caption>()
     private var nextCaption = 0
     private var tts: PersianTts? = null
     private var audioPlayer: AudioPlayer? = null
@@ -146,42 +147,72 @@ class YouTubeLiveActivity : AppCompatActivity() {
         }
         stopDubbing()
         loadJob?.cancel()
+        captions.clear()
         loadButton.isEnabled = false
         progress.visibility = android.view.View.VISIBLE
         status.text = "Finding available captions…"
         transcriptView.text = ""
         loadJob = lifecycleScope.launch {
+            var playerShown = false
+            val translatedTranscript = ArrayList<String>()
             try {
-                val prepared = withContext(Dispatchers.IO) {
+                val source = withContext(Dispatchers.IO) {
                     val track = fetchCaptionTrack(videoId)
-                    val rawCues = fetchVtt(track.first)
-                    if (rawCues.isEmpty()) throw IllegalStateException("The selected caption track was empty.")
-                    val translated = ArrayList<Caption>(rawCues.size)
-                    rawCues.forEachIndexed { index, cue ->
-                        val fa = translateToPersian(cue.text)
-                        if (fa.isNotBlank()) translated.add(Caption(cue.startMs, cue.endMs, cue.text, fa))
-                        withContext(Dispatchers.Main) {
-                            status.text = "Translating captions… " + (index + 1) + "/" + rawCues.size + " (" + track.second + ")"
-                        }
-                    }
-                    translated
+                    val cues = fetchVtt(track.first)
+                    track to cues
                 }
-                if (prepared.isEmpty()) throw IllegalStateException("No translatable caption lines were returned.")
-                captions = prepared
+                val track = source.first
+                val rawCues = source.second
+                if (rawCues.isEmpty()) throw IllegalStateException("The selected caption track was empty.")
+
+                // Load the Persian voice before starting playback. Captions are then
+                // translated progressively so the user doesn't wait for the whole video.
                 tts = withContext(Dispatchers.IO) {
                     PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
                 }
-                transcriptView.text = prepared.take(100).joinToString("\n\n") { it.persian + "\n" + it.source } +
-                    if (prepared.size > 100) "\n\nShowing first 100 of " + prepared.size + " translated captions." else ""
-                status.text = prepared.size.toString() +
-                    " captions translated. Press Play in the video; Persian speech follows the caption timestamps."
-                showYouTubePlayer(videoId)
-                stopButton.visibility = android.view.View.VISIBLE
+                val readyThreshold = minOf(8, rawCues.size)
+                withContext(Dispatchers.IO) {
+                    rawCues.forEachIndexed { index, cue ->
+                        val fa = translateToPersian(cue.text)
+                        if (fa.isNotBlank()) {
+                            captions.add(Caption(cue.startMs, cue.endMs, cue.text, fa))
+                            translatedTranscript.add(fa + "\n" + cue.text)
+                        }
+
+                        if ((index + 1) % 5 == 0 || captions.size >= readyThreshold || index == rawCues.lastIndex) {
+                            withContext(Dispatchers.Main) {
+                                transcriptView.text = translatedTranscript.take(100).joinToString("\n\n") +
+                                    if (translatedTranscript.size > 100) "\n\nShowing first 100 translated captions." else ""
+                                if (!playerShown && captions.size >= readyThreshold) {
+                                    showYouTubePlayer(videoId)
+                                    stopButton.visibility = android.view.View.VISIBLE
+                                    playerShown = true
+                                    status.text = "First captions are ready. Persian dubbing can start now; translating the remaining captions in the background (" + track.second + ")."
+                                } else if (playerShown) {
+                                    status.text = "Translating remaining captions… " + (index + 1) + "/" + rawCues.size
+                                } else {
+                                    status.text = "Preparing Persian captions… " + (index + 1) + "/" + rawCues.size
+                                }
+                            }
+                        }
+                    }
+                }
+                if (captions.isEmpty()) throw IllegalStateException("No translatable caption lines were returned.")
+                if (!playerShown) {
+                    showYouTubePlayer(videoId)
+                    stopButton.visibility = android.view.View.VISIBLE
+                    playerShown = true
+                }
+                transcriptView.text = translatedTranscript.take(100).joinToString("\n\n") +
+                    if (translatedTranscript.size > 100) "\n\nShowing first 100 translated captions." else ""
+                status.text = captions.size.toString() +
+                    " captions translated. Persian voice follows the video timestamps."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status.text = "Could not load captions: " + (e.message ?: "unknown error") +
-                    ". This video may have no accessible captions."
+                if (playerShown) stopDubbing()
+                status.text = "Could not finish caption translation: " + (e.message ?: "unknown error") +
+                    ". If captions are unavailable, return to the main screen and use live audio dubbing."
             } finally {
                 progress.visibility = android.view.View.GONE
                 loadButton.isEnabled = true
