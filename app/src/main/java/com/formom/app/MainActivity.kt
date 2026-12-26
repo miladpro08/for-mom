@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             downloading -> "Downloading models…"
             busy -> "Working…"
             !status.ready -> "Download models first"
-            else -> "Start internal-audio dubbing"
+            else -> "Start live voice dubbing (YouTube / other apps)"
         }
         btnFileMode.isEnabled = !downloading
         btnBenchmark.isEnabled = status.ready && !downloading && !busy
