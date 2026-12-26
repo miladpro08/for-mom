@@ -4,9 +4,10 @@ import android.content.Context
 import com.formom.app.asr.WhisperAsr
 import com.formom.app.models.ModelCatalog
 import com.formom.app.models.ModelManager
-import com.formom.app.mt.GoogleCloudPersianTranslator
+import com.formom.app.mt.AzurePersianTranslator
 import com.formom.app.mt.MarianTranslator
 import com.formom.app.mt.TranslationKeyStore
+import com.formom.app.tts.AzureSpeechTts
 import com.formom.app.tts.PersianTts
 import java.io.Closeable
 import java.io.File
@@ -20,7 +21,8 @@ class Engines private constructor(
     private val asrThreads: Int,
     val asr: WhisperAsr,
     val translator: MarianTranslator,
-    val onlineTranslator: GoogleCloudPersianTranslator?,
+    val onlineTranslator: AzurePersianTranslator?,
+    val onlineTts: AzureSpeechTts?,
     val tts: PersianTts,
     val vadModel: File
 ) : Closeable {
@@ -67,12 +69,17 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
-            val online = TranslationKeyStore.load(context)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { GoogleCloudPersianTranslator(it) }.getOrNull() }
+            val credentials = TranslationKeyStore.load(context)
+            val online = credentials?.let {
+                runCatching { AzurePersianTranslator(it.translatorKey, it.region) }.getOrNull()
+            }
+            val onlineTts = credentials?.speechKey?.takeIf { it.isNotBlank() }?.let { key ->
+                credentials?.let { runCatching { AzureSpeechTts(key, it.region) }.getOrNull() }
+            }
             EngineDiagnostics.stage(
                 context,
-                if (online != null) "All engines loaded; online Persian translation enabled"
+                if (online != null) "All engines loaded; Azure Persian translation" +
+                    if (onlineTts != null) " and neural voice enabled" else " enabled; local Piper voice active"
                 else "All engines loaded; offline translation fallback active"
             )
             return Engines(
@@ -81,6 +88,7 @@ class Engines private constructor(
                 asr = asr,
                 translator = translator,
                 onlineTranslator = online,
+                onlineTts = onlineTts,
                 tts = tts,
                 vadModel = File(dir, ModelCatalog.VAD_PATH)
             )
