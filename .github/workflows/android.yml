@@ -5,6 +5,10 @@ on:
     branches: [main, feature/live-youtube-transcript-fa]
   workflow_dispatch:
 
+concurrency:
+  group: for-mom-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -65,5 +69,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: for-mom-live-dubbing-v1.0.3
-          path: for-mom-1.0.2-diagnostic.apk
+          path: for-mom-1.0.3-live-dubbing.apk
 
