@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 data class SegmentResult(
     val sourceLang: String,
     val transcript: String,
-    /** English text used as the translation input, or null for Persian source. */
+    /** English bridge text when the offline fallback path is used. */
     val pivotEnglish: String?,
     val persian: String,
     val ttsSamples: FloatArray,
@@ -19,12 +19,10 @@ data class SegmentResult(
 )
 
 /**
- * One speech segment -> Persian text and Persian speech.
- *
- * Language routing:
- *  - Persian: use the transcript directly (no translation).
- *  - English: transcript -> Marian en-fa.
- *  - Any other language Whisper knows: Whisper translate -> English -> Marian en-fa.
+ * Live audio segment -> detected-language transcript -> Persian translation -> Persian voice.
+ * Online Google translation translates the recognized transcript directly from its source
+ * language to Persian. If it is not configured or a request fails, the original offline
+ * Whisper/Marian path remains available as a fallback.
  */
 class DubProcessor(private val engines: Engines) {
 
@@ -40,29 +38,40 @@ class DubProcessor(private val engines: Engines) {
         val transcript = asrResult.text.trim()
         if (transcript.isEmpty() || looksLikeHallucination(transcript, lang)) return null
 
-        val persian: String
-        val pivot: String?
+        var pivot: String? = null
         var pivotMs = 0L
         var mtMs = 0L
+        val persian: String
 
-        if (lang == "fa") {
+        if (lang == "fa" || lang.startsWith("fa-")) {
             persian = transcript
-            pivot = null
         } else {
-            val english: String
-            if (lang == "en" || lang.startsWith("en-")) {
-                english = transcript
-            } else {
+            var translated = ""
+            val online = engines.onlineTranslator
+            if (online != null) {
                 t = SystemClock.elapsedRealtime()
-                english = engines.translateAsr().run(samples, sampleRate).text.trim()
-                pivotMs = SystemClock.elapsedRealtime() - t
+                translated = runCatching { online.translate(transcript, lang) }
+                    .onFailure { android.util.Log.w(TAG, "Online translation failed; using offline fallback", it) }
+                    .getOrDefault("")
+                mtMs += SystemClock.elapsedRealtime() - t
             }
-            if (english.isEmpty() || looksLikeHallucination(english, lang)) return null
-            pivot = english
-            t = SystemClock.elapsedRealtime()
-            val translated = engines.translator.translate(english).trim()
-            mtMs = SystemClock.elapsedRealtime() - t
-            if (translated.isEmpty()) return null
+
+            if (translated.isBlank()) {
+                val english: String
+                if (lang == "en" || lang.startsWith("en-")) {
+                    english = transcript
+                } else {
+                    t = SystemClock.elapsedRealtime()
+                    english = engines.translateAsr().run(samples, sampleRate).text.trim()
+                    pivotMs = SystemClock.elapsedRealtime() - t
+                }
+                if (english.isEmpty() || looksLikeHallucination(english, lang)) return null
+                pivot = english
+                t = SystemClock.elapsedRealtime()
+                translated = engines.translator.translate(english).trim()
+                mtMs += SystemClock.elapsedRealtime() - t
+            }
+            if (translated.isBlank()) return null
             persian = translated
         }
 
@@ -92,6 +101,7 @@ class DubProcessor(private val engines: Engines) {
     }
 
     companion object {
+        private const val TAG = "DubProcessor"
         private const val MIN_RMS = 0.002f
 
         private val HALLUCINATION_PHRASES = listOf(
@@ -111,10 +121,6 @@ class DubProcessor(private val engines: Engines) {
         )
         private val ONLY_NOISE_WORDS = setOf("music", "applause", "laughter", "silence", "noise")
 
-        /**
-         * Filters Whisper's typical output on silence, music or noise. This is
-         * important for live dubbing because non-speech audio is frequent.
-         */
         fun looksLikeHallucination(text: String, lang: String): Boolean {
             if (lang == "nn") return true
             val t = text.trim()
@@ -127,11 +133,9 @@ class DubProcessor(private val engines: Engines) {
 
             val parts = lower.split(Regex("[-\\s]+")).filter { it.isNotEmpty() }
             if (parts.size >= 4) {
-                // "H-h-h-h-h", "a-a-a-a"
                 val firsts = parts.map { it.first() }
                 if (firsts.distinct().size == 1) return true
             }
-            // "you you you you you", "la la la la la"
             if (parts.size >= 5 && parts.toSet().size <= 2) return true
             return false
         }
