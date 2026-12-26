@@ -205,7 +205,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Online Persian translation")
             .setMessage(
                 "Enter a Google Cloud Translation API key. The key is encrypted with Android Keystore on this phone. " +
-                    "Enable the Cloud Translation API and billing in your Google Cloud project. " +
+                    "Enable the Cloud Translation API and billing in your Google Cloud project; Google may charge for translated text. Restrict the key to the Cloud Translation API. " +
                     "Without a key, For Mom keeps using its existing offline translation."
             )
             .setView(input)
