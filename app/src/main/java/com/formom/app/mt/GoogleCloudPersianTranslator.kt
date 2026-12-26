@@ -24,8 +24,8 @@ class GoogleCloudPersianTranslator(private val apiKey: String) {
         val connection = (URL("https://translation.googleapis.com/language/translate/v2?key=$encodedKey")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 12_000
-            readTimeout = 20_000
+            connectTimeout = 5_000
+            readTimeout = 8_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
         }
@@ -53,13 +53,20 @@ class GoogleCloudPersianTranslator(private val apiKey: String) {
 
     companion object {
         internal fun buildPayload(text: String, sourceLanguage: String): JSONObject {
-            val lang = sourceLanguage.substringBefore('-').lowercase()
+            val rawLanguage = sourceLanguage.substringBefore('-').lowercase()
+            val language = when (rawLanguage) {
+                "zh" -> "zh-CN"
+                "iw" -> "he"
+                "in" -> "id"
+                "jw" -> "jv"
+                else -> rawLanguage
+            }
             val payload = JSONObject()
                 .put("q", text.trim())
                 .put("target", "fa")
                 .put("format", "text")
-            if (lang.matches(Regex("[a-z]{2,3}")) && lang != "und" && lang != "auto") {
-                payload.put("source", lang)
+            if (language.matches(Regex("[a-z]{2,3}(-[A-Z]{2})?")) && language != "und" && language != "auto") {
+                payload.put("source", language)
             }
             return payload
         }
