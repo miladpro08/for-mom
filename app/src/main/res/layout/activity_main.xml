@@ -133,6 +133,12 @@
                 android:text="Start dubbing, then play a video or audio in another app. Android shows a capture consent dialog. Tap the floating button to stop or start. The original audio keeps playing." />
 
             <Button
+                android:id="@+id/btnYouTubeDubbing"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="12dp"
+                android:text="YouTube captions → Persian voice" />
+
+            <Button
                 android:id="@+id/btnStartDubbing"
                 style="@style/PrimaryButton"
                 android:layout_marginTop="12dp"
