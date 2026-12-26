@@ -18,14 +18,7 @@ class GoogleCloudPersianTranslator(private val apiKey: String) {
     fun translate(text: String, sourceLanguage: String): String {
         val input = text.trim()
         require(input.isNotEmpty()) { "There is no transcript text to translate." }
-        val lang = sourceLanguage.substringBefore('-').lowercase()
-        val payload = JSONObject()
-            .put("q", input)
-            .put("target", "fa")
-            .put("format", "text")
-        if (lang.matches(Regex("[a-z]{2,3}")) && lang != "und" && lang != "auto") {
-            payload.put("source", lang)
-        }
+        val payload = buildPayload(input, sourceLanguage)
 
         val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
         val connection = (URL("https://translation.googleapis.com/language/translate/v2?key=$encodedKey")
@@ -55,6 +48,20 @@ class GoogleCloudPersianTranslator(private val apiKey: String) {
             return Html.fromHtml(translated, Html.FROM_HTML_MODE_LEGACY).toString().trim()
         } finally {
             connection.disconnect()
+        }
+    }
+
+    companion object {
+        internal fun buildPayload(text: String, sourceLanguage: String): JSONObject {
+            val lang = sourceLanguage.substringBefore('-').lowercase()
+            val payload = JSONObject()
+                .put("q", text.trim())
+                .put("target", "fa")
+                .put("format", "text")
+            if (lang.matches(Regex("[a-z]{2,3}")) && lang != "und" && lang != "auto") {
+                payload.put("source", lang)
+            }
+            return payload
         }
     }
 }
