@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPermissions: Button
     private lateinit var btnStartDubbing: Button
     private lateinit var btnFileMode: Button
+    private lateinit var btnYoutubeTranscript: Button
     private lateinit var btnBenchmark: Button
     private lateinit var btnVoiceTest: Button
     private lateinit var tvLog: TextView
@@ -61,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         btnPermissions = findViewById(R.id.btnPermissions)
         btnStartDubbing = findViewById(R.id.btnStartDubbing)
         btnFileMode = findViewById(R.id.btnFileMode)
+        btnYoutubeTranscript = findViewById(R.id.btnYoutubeTranscript)
         btnBenchmark = findViewById(R.id.btnBenchmark)
         btnVoiceTest = findViewById(R.id.btnVoiceTest)
         tvLog = findViewById(R.id.tvLog)
@@ -73,6 +75,12 @@ class MainActivity : AppCompatActivity() {
         btnDownloadModels.setOnClickListener { startDownload() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
+        btnYoutubeTranscript.setOnClickListener {
+            if (!downloading && !busy) {
+                if (!ensureModels()) return@setOnClickListener
+                startActivity(Intent(this, YoutubeTranscriptActivity::class.java))
+            }
+        }
         btnFileMode.setOnClickListener {
             if (!downloading && !busy) {
                 if (!ensureModels()) return@setOnClickListener
@@ -144,7 +152,8 @@ class MainActivity : AppCompatActivity() {
             !status.ready -> "Download models first"
             else -> "Start internal-audio dubbing"
         }
-        btnFileMode.isEnabled = !downloading
+        btnFileMode.isEnabled = !downloading && !busy
+        btnYoutubeTranscript.isEnabled = status.ready && !downloading && !busy
         btnBenchmark.isEnabled = status.ready && !downloading && !busy
         btnVoiceTest.isEnabled = status.ready && !downloading && !busy
     }
