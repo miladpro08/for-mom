@@ -138,20 +138,20 @@ overlay behaviour, audio output quality and MIUI-specific restrictions.
 Total download ≈ 251 MB (Whisper direct files 103.6 MB) or up to 264 MB with the Whisper archive
 fallback. Stored under the app's private files directory; the download also needs about 300 MB
 of extra free space. If one source fails, the app tries the next source and resumes a dropped
-connection from the last saved byte. After installation no network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
+connection from the last saved byte. In offline mode, no network is used after models are installed. When Azure is configured, transcript text is sent to Azure Translator and translated text is sent to Azure Speech for synthesis; captured source audio stays on the phone. See [NOTICE.md](NOTICE.md) for licenses and attribution.
 
 ## Privacy and permissions
 
 | Permission | Why |
 |---|---|
-| `INTERNET` | Model download only |
+| `INTERNET` | Model downloads; optional Azure text translation and Persian speech synthesis |
 | `RECORD_AUDIO` | Required by Android for playback capture (`AudioPlaybackCaptureConfiguration`); microphone is never opened |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Keep live dubbing running while another app is in front |
 | `POST_NOTIFICATIONS` | Show the ongoing dubbing notification |
 | `SYSTEM_ALERT_WINDOW` | Floating start/stop button and subtitle overlay |
 | `WAKE_LOCK` (declared, not required in code) | Available for future use |
 
-- No microphone access, no screen video capture (no `VirtualDisplay`), no analytics, no servers.
+- No microphone access, no screen video capture (no `VirtualDisplay`), no analytics, and no app-owned server. Azure cloud services are contacted only when configured.
 - Captured audio is processed in memory and never stored.
 - File mode uses the system file picker and only reads the file you select.
 
@@ -178,10 +178,7 @@ To also run the real-tokenizer parity test locally, point it at a folder that co
 gradle testDebugUnitTest -Dmarian.dir=/path/to/marian
 ```
 
-GitHub Actions (`.github/workflows/android.yml`) fetches the benchmark clip, runs the tests,
-builds the APK and publishes it to the `v1.0.1` GitHub release on each push to `main`.
-(The Gradle wrapper JAR and the benchmark WAV are not stored in the repository; CI fetches the
-WAV and installs Gradle 8.7.)
+GitHub Actions (`.github/workflows/android.yml`) builds APK artifacts on its configured release branches. The Azure feature branch has a separate tests-only workflow (`.github/workflows/azure-tests.yml`) that runs unit tests without building an APK. The Gradle wrapper JAR and benchmark WAV are not stored in the repository; CI fetches the WAV and installs Gradle 8.7.
 
 ### Project layout
 
