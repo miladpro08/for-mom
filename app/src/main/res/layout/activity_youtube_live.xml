@@ -24,7 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Paste a YouTube link. For Mom loads available captions, translates them online into Persian, then speaks each line as the video plays. Captions must be available for the video." />
+            android:text="Paste a YouTube link. For Mom translates English captions to Persian entirely on-device, then speaks each line as the video plays. Persian captions can be spoken directly. Other caption languages are not supported by this offline model." />
 
         <EditText
             android:id="@+id/etYoutubeUrl"
@@ -41,7 +41,7 @@
             android:id="@+id/btnLoadYoutube"
             style="@style/PrimaryButton"
             android:layout_marginTop="10dp"
-            android:text="Load and translate captions" />
+            android:text="Load offline Persian dubbing" />
 
         <ProgressBar
             android:id="@+id/progressYoutube"
