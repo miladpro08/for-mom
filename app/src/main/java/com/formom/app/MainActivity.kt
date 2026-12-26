@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -204,32 +205,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun configureOnlineTranslation() {
-        val input = EditText(this).apply {
-            hint = "Google Cloud Translation API key"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val saved = TranslationKeyStore.load(this)
+        fun credentialInput(hintText: String, value: String): EditText =
+            EditText(this).apply {
+                hint = hintText
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setSingleLine(true)
+                setText(value)
+            }
+
+        val translatorInput = credentialInput("Azure Translator subscription key", saved?.translatorKey.orEmpty())
+        val speechInput = credentialInput("Azure Speech subscription key (optional)", saved?.speechKey.orEmpty())
+        val regionInput = EditText(this).apply {
+            hint = "Azure resource region (e.g. westeurope)"
+            inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine(true)
-            setText(TranslationKeyStore.load(this@MainActivity).orEmpty())
+            setText(saved?.region.orEmpty())
         }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, 0, pad, 0)
+            addView(translatorInput)
+            addView(regionInput)
+            addView(speechInput)
+        }
+
         AlertDialog.Builder(this)
-            .setTitle("Online Persian translation")
+            .setTitle("Azure Persian translation and voice")
             .setMessage(
-                "Enter a Google Cloud Translation API key. The key is encrypted with Android Keystore on this phone. " +
-                    "Enable the Cloud Translation API and billing in your Google Cloud project; Google may charge for translated text. Restrict the key to the Cloud Translation API. " +
-                    "Without a key, For Mom keeps using its existing offline translation."
+                "Enter your Azure Translator key and resource region. Add an Azure Speech key to use " +
+                    "the neural Persian voice (Dilara); otherwise the existing offline Piper voice is used. " +
+                    "Credentials are encrypted with Android Keystore on this phone. Azure usage may incur charges."
             )
-            .setView(input)
-            .setPositiveButton("Save key") { _, _ ->
-                val key = input.text?.toString().orEmpty().trim()
-                if (key.isBlank()) {
-                    Toast.makeText(this, "No key entered. Existing setting was not changed.", Toast.LENGTH_LONG).show()
-                } else {
-                    TranslationKeyStore.save(this, key)
-                    appendLog("Online translation key saved securely. Start a new dubbing session to use direct source-language → Persian translation.")
+            .setView(fields)
+            .setPositiveButton("Save Azure settings") { _, _ ->
+                val translatorKey = translatorInput.text?.toString().orEmpty().trim()
+                val speechKey = speechInput.text?.toString().orEmpty().trim()
+                val region = regionInput.text?.toString().orEmpty().trim()
+                try {
+                    TranslationKeyStore.save(this, translatorKey, speechKey, region)
+                    appendLog(
+                        if (speechKey.isBlank()) "Azure Translator settings saved. Live dubbing will use Azure translation and offline Piper voice."
+                        else "Azure Translator and Speech settings saved. Start a new session to use Azure translation and neural Persian speech."
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(this, e.message ?: "Could not save Azure settings.", Toast.LENGTH_LONG).show()
                 }
             }
-            .setNeutralButton("Clear key") { _, _ ->
+            .setNeutralButton("Clear keys") { _, _ ->
                 TranslationKeyStore.clear(this)
-                appendLog("Online translation key cleared. Offline translation will be used.")
+                appendLog("Azure credentials cleared. Offline translation fallback will be used.")
             }
             .setNegativeButton("Cancel", null)
             .show()
