@@ -14,6 +14,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.formom.app.audio.AudioPlayer
 import com.formom.app.models.ModelManager
+import com.formom.app.mt.GoogleCloudPersianTranslator
+import com.formom.app.mt.TranslationKeyStore
 import com.formom.app.tts.PersianTts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -291,6 +293,17 @@ class YouTubeLiveActivity : AppCompatActivity() {
     }
 
     private fun translateToPersian(text: String): String {
+        // Prefer the user's configured, authenticated Cloud Translation service.
+        // If no key is configured (or the service is unavailable), retain the
+        // no-key online fallback so YouTube caption dubbing remains usable.
+        val apiKey = TranslationKeyStore.load(applicationContext)
+        if (!apiKey.isNullOrBlank()) {
+            val cloudResult = runCatching {
+                GoogleCloudPersianTranslator(apiKey).translate(text, "")
+            }.getOrNull()
+            if (!cloudResult.isNullOrBlank()) return cloudResult
+        }
+
         val address = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" +
             URLEncoder.encode(text, "UTF-8")
         val response = JSONArray(httpGet(address))
