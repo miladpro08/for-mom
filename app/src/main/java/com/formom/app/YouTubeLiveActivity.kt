@@ -83,7 +83,12 @@ class YouTubeLiveActivity : AppCompatActivity() {
                     runCatching {
                         // Keep at most two pending clips so speech doesn't drift
                         // progressively behind the video when TTS is slower than playback.
-                        val samples = azureTts?.synthesize(item.persian) ?: tts?.synthesize(item.persian)
+                        val cloudSamples = azureTts?.let { voice ->
+                            runCatching { voice.synthesize(item.persian) }
+                                .onFailure { runOnUiThread { status.text = "Azure voice unavailable; using offline Persian voice." } }
+                                .getOrNull()
+                        }
+                        val samples = cloudSamples ?: tts?.synthesize(item.persian)
                         if (samples != null) audioPlayer?.enqueue(samples, dropOld = true)
                     }.onFailure {
                         runOnUiThread { status.text = "Persian voice error: " + (it.message ?: "unknown") }
