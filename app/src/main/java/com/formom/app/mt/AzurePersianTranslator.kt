@@ -52,8 +52,15 @@ class AzurePersianTranslator(
     }
 
     internal fun buildUrl(sourceLanguage: String): String {
-        val source = sourceLanguage.substringBefore('-').lowercase()
-        val suffix = if (source.matches(Regex("[a-z]{2,3}")) && source !in setOf("und", "auto", "fa")) {
+        val rawSource = sourceLanguage.substringBefore('-').lowercase()
+        val source = when (rawSource) {
+            "zh" -> "zh-Hans"
+            "iw" -> "he"
+            "in" -> "id"
+            "jw" -> "jv"
+            else -> rawSource
+        }
+        val suffix = if (source.matches(Regex("[a-z]{2,3}(-[A-Za-z]+)?")) && source !in setOf("und", "auto", "fa")) {
             "&from=" + URLEncoder.encode(source, "UTF-8")
         } else {
             ""
