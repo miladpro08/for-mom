@@ -14,26 +14,23 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.formom.app.audio.AudioPlayer
 import com.formom.app.models.ModelManager
-import com.formom.app.mt.GoogleCloudPersianTranslator
-import com.formom.app.mt.TranslationKeyStore
+import com.formom.app.mt.MarianTranslator
 import com.formom.app.tts.PersianTts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Caption-first YouTube dubbing. It uses caption tracks exposed for the video,
- * translates caption text online, then schedules Persian TTS against the
+ * translates English caption text locally (or passes Persian captions through), then schedules Persian TTS against the
  * embedded player's playback clock. It does not download or extract video.
  */
 class YouTubeLiveActivity : AppCompatActivity() {
@@ -53,6 +50,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
     private val captions = CopyOnWriteArrayList<Caption>()
     private var nextCaption = 0
     private var tts: PersianTts? = null
+    private var translator: MarianTranslator? = null
     private var audioPlayer: AudioPlayer? = null
     private val dubExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "youtube-fa-tts") }
     private val playing = AtomicBoolean(false)
@@ -147,6 +145,8 @@ class YouTubeLiveActivity : AppCompatActivity() {
         }
         stopDubbing()
         loadJob?.cancel()
+        runCatching { translator?.close() }
+        translator = null
         captions.clear()
         loadButton.isEnabled = false
         progress.visibility = android.view.View.VISIBLE
@@ -167,13 +167,16 @@ class YouTubeLiveActivity : AppCompatActivity() {
 
                 // Load the Persian voice before starting playback. Captions are then
                 // translated progressively so the user doesn't wait for the whole video.
+                translator = withContext(Dispatchers.IO) {
+                    MarianTranslator.load(ModelManager.modelsDir(applicationContext), 2)
+                }
                 tts = withContext(Dispatchers.IO) {
                     PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
                 }
                 val readyThreshold = minOf(8, rawCues.size)
                 withContext(Dispatchers.IO) {
                     rawCues.forEachIndexed { index, cue ->
-                        val fa = translateToPersian(cue.text)
+                        val fa = translateToPersian(cue.text, track.second)
                         if (fa.isNotBlank()) {
                             captions.add(Caption(cue.startMs, cue.endMs, cue.text, fa))
                             translatedTranscript.add(fa + "\n" + cue.text)
@@ -266,6 +269,8 @@ class YouTubeLiveActivity : AppCompatActivity() {
     override fun onDestroy() {
         stopDubbing()
         loadJob?.cancel()
+        runCatching { translator?.close() }
+        translator = null
         // Let the queued native-resource cleanup finish after any active synthesis.
         dubExecutor.shutdown()
         webView.removeJavascriptInterface("ForMomBridge")
@@ -289,13 +294,13 @@ class YouTubeLiveActivity : AppCompatActivity() {
             ?.optJSONArray("captionTracks")
             ?: throw IllegalStateException("No caption tracks are available for this video.")
         if (tracks.length() == 0) throw IllegalStateException("This video has no captions.")
-        var chosen: JSONObject? = null
-        for (i in 0 until tracks.length()) {
-            val item = tracks.optJSONObject(i) ?: continue
-            if (chosen == null) chosen = item
-            if (item.optString("languageCode").startsWith("en")) { chosen = item; break }
-        }
-        val selected = chosen ?: throw IllegalStateException("No usable caption track was found.")
+        val available = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }
+        val selected = available.firstOrNull { it.optString("languageCode").startsWith("en") }
+            ?: available.firstOrNull { it.optString("languageCode").startsWith("fa") }
+            ?: throw IllegalStateException(
+                "Cloud-free YouTube caption dubbing currently supports English or Persian captions. " +
+                    "For other spoken languages, use Live internal-audio dubbing."
+            )
         val base = selected.optString("baseUrl")
         if (base.isBlank()) throw IllegalStateException("The caption track URL is missing.")
         val separator = if (base.contains('?')) "&" else "?"
@@ -339,25 +344,18 @@ class YouTubeLiveActivity : AppCompatActivity() {
         return ((hours * 3600 + minutes * 60 + seconds) * 1000) + millis
     }
 
-    private fun translateToPersian(text: String): String {
-        // Prefer the user's configured, authenticated Cloud Translation service.
-        // If no key is configured (or the service is unavailable), retain the
-        // no-key online fallback so YouTube caption dubbing remains usable.
-        val apiKey = TranslationKeyStore.load(applicationContext)
-        if (!apiKey.isNullOrBlank()) {
-            val cloudResult = runCatching {
-                GoogleCloudPersianTranslator(apiKey).translate(text, "")
-            }.getOrNull()
-            if (!cloudResult.isNullOrBlank()) return cloudResult
+    private fun translateToPersian(text: String, sourceLanguage: String): String {
+        val language = sourceLanguage.substringBefore('-').lowercase()
+        return when (language) {
+            "fa" -> text.trim()
+            "en" -> translator?.translate(text)?.trim().orEmpty().ifBlank {
+                throw IllegalStateException("The offline English-to-Persian model returned no translation.")
+            }
+            else -> throw IllegalStateException(
+                "Offline YouTube caption translation supports English or Persian captions. " +
+                    "This video provides '$sourceLanguage'. Use Live internal-audio dubbing for other spoken languages."
+            )
         }
-
-        val address = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" +
-            URLEncoder.encode(text, "UTF-8")
-        val response = JSONArray(httpGet(address))
-        val segments = response.optJSONArray(0) ?: return ""
-        val out = StringBuilder()
-        for (i in 0 until segments.length()) out.append(segments.optJSONArray(i)?.optString(0).orEmpty())
-        return out.toString().trim()
     }
 
     private fun httpGet(address: String): String {
