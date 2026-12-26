@@ -14,9 +14,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.formom.app.audio.AudioPlayer
 import com.formom.app.models.ModelManager
-import com.formom.app.mt.GoogleCloudPersianTranslator
+import com.formom.app.mt.AzurePersianTranslator
 import com.formom.app.mt.TranslationKeyStore
 import com.formom.app.tts.PersianTts
+import com.formom.app.tts.AzureSpeechTts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +54,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
     private val captions = CopyOnWriteArrayList<Caption>()
     private var nextCaption = 0
     private var tts: PersianTts? = null
+    private var azureTts: AzureSpeechTts? = null
     private var audioPlayer: AudioPlayer? = null
     private val dubExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "youtube-fa-tts") }
     private val playing = AtomicBoolean(false)
@@ -77,11 +79,12 @@ class YouTubeLiveActivity : AppCompatActivity() {
                             currentCaption.visibility = android.view.View.VISIBLE
                         }
                     }
-                    val voice = tts ?: continue
+                    if (azureTts == null && tts == null) continue
                     runCatching {
                         // Keep at most two pending clips so speech doesn't drift
                         // progressively behind the video when TTS is slower than playback.
-                        audioPlayer?.enqueue(voice.synthesize(item.persian), dropOld = true)
+                        val samples = azureTts?.synthesize(item.persian) ?: tts?.synthesize(item.persian)
+                        if (samples != null) audioPlayer?.enqueue(samples, dropOld = true)
                     }.onFailure {
                         runOnUiThread { status.text = "Persian voice error: " + (it.message ?: "unknown") }
                     }
@@ -91,11 +94,11 @@ class YouTubeLiveActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onPlay() {
-            if (tts == null || captions.isEmpty()) return
+            if ((azureTts == null && tts == null) || captions.isEmpty()) return
             if (playing.compareAndSet(false, true)) {
                 val player = AudioPlayer()
                 audioPlayer = player
-                player.start(tts!!.sampleRate)
+                player.start(azureTts?.sampleRate ?: tts!!.sampleRate)
             }
         }
 
@@ -167,9 +170,15 @@ class YouTubeLiveActivity : AppCompatActivity() {
 
                 // Load the Persian voice before starting playback. Captions are then
                 // translated progressively so the user doesn't wait for the whole video.
-                tts = withContext(Dispatchers.IO) {
-                    PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
+                val credentials = TranslationKeyStore.load(applicationContext)
+                azureTts = credentials?.speechKey?.takeIf { it.isNotBlank() }?.let { key ->
+                    AzureSpeechTts(key, credentials.region)
                 }
+                tts = if (azureTts == null) {
+                    withContext(Dispatchers.IO) {
+                        PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
+                    }
+                } else null
                 val readyThreshold = minOf(8, rawCues.size)
                 withContext(Dispatchers.IO) {
                     rawCues.forEachIndexed { index, cue ->
@@ -251,6 +260,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
         val oldVoice = tts
         val oldPlayer = audioPlayer
         tts = null
+        azureTts = null
         audioPlayer = null
         runCatching {
             dubExecutor.execute {
@@ -340,24 +350,10 @@ class YouTubeLiveActivity : AppCompatActivity() {
     }
 
     private fun translateToPersian(text: String): String {
-        // Prefer the user's configured, authenticated Cloud Translation service.
-        // If no key is configured (or the service is unavailable), retain the
-        // no-key online fallback so YouTube caption dubbing remains usable.
-        val apiKey = TranslationKeyStore.load(applicationContext)
-        if (!apiKey.isNullOrBlank()) {
-            val cloudResult = runCatching {
-                GoogleCloudPersianTranslator(apiKey).translate(text, "")
-            }.getOrNull()
-            if (!cloudResult.isNullOrBlank()) return cloudResult
-        }
-
-        val address = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" +
-            URLEncoder.encode(text, "UTF-8")
-        val response = JSONArray(httpGet(address))
-        val segments = response.optJSONArray(0) ?: return ""
-        val out = StringBuilder()
-        for (i in 0 until segments.length()) out.append(segments.optJSONArray(i)?.optString(0).orEmpty())
-        return out.toString().trim()
+        val credentials = TranslationKeyStore.load(applicationContext)
+            ?: throw IllegalStateException("Configure Azure Translator key and region in For Mom settings first.")
+        return AzurePersianTranslator(credentials.translatorKey, credentials.region)
+            .translate(text, sourceLanguage = "")
     }
 
     private fun httpGet(address: String): String {
