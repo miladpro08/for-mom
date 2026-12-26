@@ -2,7 +2,7 @@ name: Build For Mom APK
 
 on:
   push:
-    branches: [main, feature/live-youtube-transcript-fa]
+    branches: [main, feature/live-youtube-transcript-fa, feature/offline-youtube-dubbing]
   workflow_dispatch:
 
 concurrency:
@@ -56,15 +56,18 @@ jobs:
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 
-      - name: Build installable APK
+      - name: Build installable APK (completed main branch only)
+        if: github.ref == 'refs/heads/main'
         run: gradle --no-daemon assembleDebug
 
       - name: Prepare APK file
-        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.4-live-dubbing.apk
+        if: github.ref == 'refs/heads/main'
+        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.6-offline-dubbing.apk
 
       - name: Upload APK artifact
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: for-mom-live-dubbing-v1.0.4
-          path: for-mom-1.0.4-live-dubbing.apk
+          name: for-mom-offline-dubbing-v1.0.6
+          path: for-mom-1.0.6-offline-dubbing.apk
 
