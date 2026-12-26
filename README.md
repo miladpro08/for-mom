@@ -9,7 +9,7 @@ Standalone Android app (package `com.formom.app`, Android 10+) that turns suppor
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: Azure direct-to-Persian online translation and neural Persian speech are being integrated and is not yet a release.
+ > Status: Azure integration is in development; this branch is not yet a tested release.
 > The current feature branch is undergoing compile/unit-test checks. No APK is being built at this
 > intermediate stage, and no physical-phone YouTube playback test has been completed.
 
@@ -27,13 +27,13 @@ other app playback ──► Android playback capture (MediaProjection, internal
                      │
           ┌──────────┴───────────┐
           ▼                      ▼
- Google Cloud direct        offline fallback
+ Azure Translator direct    offline fallback
  source → Persian           English bridge → Persian
           └──────────┬───────────┘
                      ▼
                             Persian subtitle overlay
                                       +
-                            Persian Piper voice (offline TTS) → AudioTrack
+                            Azure Persian neural voice (optional) or Piper offline TTS → AudioTrack
 ```
 
 The original video keeps playing. The dub is played over it; the app never pauses the source app.
@@ -62,7 +62,7 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 ## Install and first run
 
 1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download
-   `for-mom-1.0.1.apk` (package `com.formom.app`; version 1.0.1 installs over 1.0.0).
+   the latest For Mom release APK (package `com.formom.app`; install it over the existing app without uninstalling).
 2. Open the file. If Android asks, allow “Install unknown apps” for the browser/file manager.
 3. Open **For Mom**.
 4. **Step 1 – Download models.** Tap *Download models* (about 251–264 MB). Keep this screen
