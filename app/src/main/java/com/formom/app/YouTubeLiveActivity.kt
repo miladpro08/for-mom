@@ -179,7 +179,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
                             translatedTranscript.add(fa + "\n" + cue.text)
                         }
 
-                        if ((index + 1) % 5 == 0 || captions.size >= readyThreshold || index == rawCues.lastIndex) {
+                        if ((index + 1) % 5 == 0 || (!playerShown && captions.size >= readyThreshold) || index == rawCues.lastIndex) {
                             withContext(Dispatchers.Main) {
                                 transcriptView.text = translatedTranscript.take(100).joinToString("\n\n") +
                                     if (translatedTranscript.size > 100) "\n\nShowing first 100 translated captions." else ""
