@@ -2,6 +2,8 @@ package com.formom.app.pipeline
 
 import android.os.SystemClock
 import kotlin.math.sqrt
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 data class SegmentResult(
     val sourceLang: String,
@@ -20,7 +22,7 @@ data class SegmentResult(
 
 /**
  * Live audio segment -> detected-language transcript -> Persian translation -> Persian voice.
- * Online Google translation translates the recognized transcript directly from its source
+ * Azure translation translates the recognized transcript directly from its source
  * language to Persian. If it is not configured or a request fails, the original offline
  * Whisper/Marian path remains available as a fallback.
  */
@@ -76,7 +78,14 @@ class DubProcessor(private val engines: Engines) {
         }
 
         t = SystemClock.elapsedRealtime()
-        val ttsSamples = engines.tts.synthesize(persian, speed)
+        val azureSamples = engines.onlineTts?.let { voice ->
+            runCatching { voice.synthesize(persian) }
+                .onFailure { android.util.Log.w(TAG, "Azure speech synthesis failed; using offline Piper voice", it) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { resample(it, voice.sampleRate, engines.tts.sampleRate) }
+        }
+        val ttsSamples = azureSamples ?: engines.tts.synthesize(persian, speed)
         val ttsMs = SystemClock.elapsedRealtime() - t
 
         return SegmentResult(
@@ -92,6 +101,18 @@ class DubProcessor(private val engines: Engines) {
             mtMs = mtMs,
             ttsMs = ttsMs
         )
+    }
+
+    private fun resample(input: FloatArray, inputRate: Int, outputRate: Int): FloatArray {
+        if (inputRate == outputRate || input.isEmpty()) return input
+        val outputSize = (input.size.toDouble() * outputRate / inputRate).roundToInt().coerceAtLeast(1)
+        return FloatArray(outputSize) { index ->
+            val position = index.toDouble() * inputRate / outputRate
+            val left = floor(position).toInt().coerceIn(0, input.lastIndex)
+            val right = (left + 1).coerceAtMost(input.lastIndex)
+            val fraction = (position - left).toFloat()
+            input[left] + (input[right] - input[left]) * fraction
+        }
     }
 
     private fun rms(samples: FloatArray): Float {
