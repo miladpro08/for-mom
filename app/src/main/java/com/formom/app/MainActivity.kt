@@ -10,11 +10,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import android.text.InputType
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -24,7 +22,6 @@ import com.formom.app.audio.AudioPlayer
 import com.formom.app.bench.Benchmark
 import com.formom.app.models.ModelCatalog
 import com.formom.app.models.ModelManager
-import com.formom.app.mt.TranslationKeyStore
 import com.formom.app.tts.PersianTts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,7 +33,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressModels: ProgressBar
     private lateinit var tvDownloadDetail: TextView
     private lateinit var btnDownloadModels: Button
-    private lateinit var btnTranslationSettings: Button
     private lateinit var tvPermissions: TextView
     private lateinit var btnPermissions: Button
     private lateinit var btnStartDubbing: Button
@@ -57,12 +53,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        clearLegacyGoogleTranslationCredential()
 
         tvModelsStatus = findViewById(R.id.tvModelsStatus)
         progressModels = findViewById(R.id.progressModels)
         tvDownloadDetail = findViewById(R.id.tvDownloadDetail)
         btnDownloadModels = findViewById(R.id.btnDownloadModels)
-        btnTranslationSettings = findViewById(R.id.btnTranslationSettings)
         tvPermissions = findViewById(R.id.tvPermissions)
         btnPermissions = findViewById(R.id.btnPermissions)
         btnStartDubbing = findViewById(R.id.btnStartDubbing)
@@ -78,7 +74,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnDownloadModels.setOnClickListener { startDownload() }
-        btnTranslationSettings.setOnClickListener { configureOnlineTranslation() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
         btnYouTubeDubbing.setOnClickListener {
@@ -203,38 +198,6 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, CaptureConsentActivity::class.java))
     }
 
-    private fun configureOnlineTranslation() {
-        val input = EditText(this).apply {
-            hint = "Google Cloud Translation API key"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            setText(TranslationKeyStore.load(this@MainActivity).orEmpty())
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Online Persian translation")
-            .setMessage(
-                "Enter a Google Cloud Translation API key. The key is encrypted with Android Keystore on this phone. " +
-                    "Enable the Cloud Translation API and billing in your Google Cloud project; Google may charge for translated text. Restrict the key to the Cloud Translation API. " +
-                    "Without a key, For Mom keeps using its existing offline translation."
-            )
-            .setView(input)
-            .setPositiveButton("Save key") { _, _ ->
-                val key = input.text?.toString().orEmpty().trim()
-                if (key.isBlank()) {
-                    Toast.makeText(this, "No key entered. Existing setting was not changed.", Toast.LENGTH_LONG).show()
-                } else {
-                    TranslationKeyStore.save(this, key)
-                    appendLog("Online translation key saved securely. Start a new dubbing session to use direct source-language → Persian translation.")
-                }
-            }
-            .setNeutralButton("Clear key") { _, _ ->
-                TranslationKeyStore.clear(this)
-                appendLog("Online translation key cleared. Offline translation will be used.")
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun startDownload() {
         if (downloading || busy) return
         downloading = true
@@ -343,6 +306,17 @@ class MainActivity : AppCompatActivity() {
             busy = false
             updateUi()
             appendLog(message)
+        }
+    }
+
+    private fun clearLegacyGoogleTranslationCredential() {
+        // Remove a key saved by older builds; translation is now entirely on-device.
+        getSharedPreferences("formom_translation_settings", MODE_PRIVATE).edit().clear().apply()
+        runCatching {
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry("formom_translation_key_v1")
+            }
         }
     }
 
