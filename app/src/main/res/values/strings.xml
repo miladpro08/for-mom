@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">For Mom</string>
+    <string name="youtube_caption_accessibility_description">Reads visible YouTube caption text only while YouTube is open, so For Mom can translate it into Persian. It does not read other apps.</string>
 </resources>
