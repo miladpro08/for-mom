@@ -29,6 +29,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -88,7 +90,9 @@ class YouTubeLiveActivity : AppCompatActivity() {
                                 .onFailure { runOnUiThread { status.text = "Azure voice unavailable; using offline Persian voice." } }
                                 .getOrNull()
                         }
-                        val samples = cloudSamples ?: tts?.synthesize(item.persian)
+                        val samples = cloudSamples?.let { cloud ->
+                            resampleSamples(cloud, azureTts?.sampleRate ?: 16_000, tts?.sampleRate ?: 16_000)
+                        } ?: tts?.synthesize(item.persian)
                         if (samples != null) audioPlayer?.enqueue(samples, dropOld = true)
                     }.onFailure {
                         runOnUiThread { status.text = "Persian voice error: " + (it.message ?: "unknown") }
@@ -103,7 +107,7 @@ class YouTubeLiveActivity : AppCompatActivity() {
             if (playing.compareAndSet(false, true)) {
                 val player = AudioPlayer()
                 audioPlayer = player
-                player.start(azureTts?.sampleRate ?: tts!!.sampleRate)
+                player.start(tts?.sampleRate ?: azureTts!!.sampleRate)
             }
         }
 
@@ -351,6 +355,18 @@ class YouTubeLiveActivity : AppCompatActivity() {
         val minutes = parts[parts.size - 2].toLong()
         val hours = if (parts.size == 3) parts[0].toLong() else 0L
         return ((hours * 3600 + minutes * 60 + seconds) * 1000) + millis
+    }
+
+    private fun resampleSamples(input: FloatArray, inputRate: Int, outputRate: Int): FloatArray {
+        if (inputRate == outputRate || input.isEmpty()) return input
+        val outputSize = (input.size.toDouble() * outputRate / inputRate).roundToInt().coerceAtLeast(1)
+        return FloatArray(outputSize) { index ->
+            val position = index.toDouble() * inputRate / outputRate
+            val left = floor(position).toInt().coerceIn(0, input.lastIndex)
+            val right = (left + 1).coerceAtMost(input.lastIndex)
+            val fraction = (position - left).toFloat()
+            input[left] + (input[right] - input[left]) * fraction
+        }
     }
 
     private fun translateToPersian(text: String): String {
