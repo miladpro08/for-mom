@@ -19,10 +19,8 @@ data class SegmentResult(
 )
 
 /**
- * Live audio segment -> detected-language transcript -> Persian translation -> Persian voice.
- * Online Google translation translates the recognized transcript directly from its source
- * language to Persian. If it is not configured or a request fails, the original offline
- * Whisper/Marian path remains available as a fallback.
+ * Fully offline live audio pipeline: Whisper transcript -> English bridge when needed
+ * -> on-device Marian English-to-Persian -> on-device Persian voice.
  */
 class DubProcessor(private val engines: Engines) {
 
@@ -46,31 +44,19 @@ class DubProcessor(private val engines: Engines) {
         if (lang == "fa" || lang.startsWith("fa-")) {
             persian = transcript
         } else {
-            var translated = ""
-            val online = engines.onlineTranslator
-            if (online != null) {
+            val english: String
+            if (lang == "en" || lang.startsWith("en-")) {
+                english = transcript
+            } else {
                 t = SystemClock.elapsedRealtime()
-                translated = runCatching { online.translate(transcript, lang) }
-                    .onFailure { android.util.Log.w(TAG, "Online translation failed; using offline fallback", it) }
-                    .getOrDefault("")
-                mtMs += SystemClock.elapsedRealtime() - t
+                english = engines.translateAsr().run(samples, sampleRate).text.trim()
+                pivotMs = SystemClock.elapsedRealtime() - t
             }
-
-            if (translated.isBlank()) {
-                val english: String
-                if (lang == "en" || lang.startsWith("en-")) {
-                    english = transcript
-                } else {
-                    t = SystemClock.elapsedRealtime()
-                    english = engines.translateAsr().run(samples, sampleRate).text.trim()
-                    pivotMs = SystemClock.elapsedRealtime() - t
-                }
-                if (english.isEmpty() || looksLikeHallucination(english, lang)) return null
-                pivot = english
-                t = SystemClock.elapsedRealtime()
-                translated = engines.translator.translate(english).trim()
-                mtMs += SystemClock.elapsedRealtime() - t
-            }
+            if (english.isEmpty() || looksLikeHallucination(english, lang)) return null
+            pivot = english
+            t = SystemClock.elapsedRealtime()
+            val translated = engines.translator.translate(english).trim()
+            mtMs += SystemClock.elapsedRealtime() - t
             if (translated.isBlank()) return null
             persian = translated
         }
@@ -101,7 +87,6 @@ class DubProcessor(private val engines: Engines) {
     }
 
     companion object {
-        private const val TAG = "DubProcessor"
         private const val MIN_RMS = 0.002f
 
         private val HALLUCINATION_PHRASES = listOf(
