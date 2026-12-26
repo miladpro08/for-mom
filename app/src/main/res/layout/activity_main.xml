@@ -139,6 +139,12 @@
                 android:text="Dub a file (video or audio)…" />
 
             <Button
+                android:id="@+id/btnYoutubeTranscript"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="10dp"
+                android:text="YouTube transcript → Persian translation" />
+
+            <Button
                 android:id="@+id/btnBenchmark"
                 style="@style/SecondaryButton"
                 android:layout_marginTop="10dp"
