@@ -16,15 +16,20 @@ class AzurePersianTranslator(
         require(region.matches(Regex("[a-z0-9-]{2,32}"))) { "Azure region is invalid." }
     }
 
-    fun translate(text: String, sourceLanguage: String = ""): String {
-        val input = text.trim()
-        require(input.isNotEmpty()) { "There is no transcript text to translate." }
+    fun translate(text: String, sourceLanguage: String = ""): String =
+        translateBatch(listOf(text), sourceLanguage).first()
+
+    /** Batch caption translation cuts network round-trips and keeps YouTube preparation responsive. */
+    fun translateBatch(texts: List<String>, sourceLanguage: String = ""): List<String> {
+        require(texts.isNotEmpty() && texts.size <= 100) { "Azure accepts between 1 and 100 text items per request." }
+        val cleanTexts = texts.map { it.trim() }
+        require(cleanTexts.all { it.isNotEmpty() }) { "Transcript items cannot be empty." }
 
         val url = buildUrl(sourceLanguage)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 6_000
-            readTimeout = 10_000
+            readTimeout = 15_000
             doOutput = true
             setRequestProperty("Ocp-Apim-Subscription-Key", subscriptionKey)
             setRequestProperty("Ocp-Apim-Subscription-Region", region)
@@ -32,7 +37,9 @@ class AzurePersianTranslator(
             setRequestProperty("Accept", "application/json")
         }
         try {
-            val body = JSONArray().put(JSONObject().put("Text", input)).toString()
+            val body = JSONArray().apply {
+                cleanTexts.forEach { put(JSONObject().put("Text", it)) }
+            }.toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -40,12 +47,17 @@ class AzurePersianTranslator(
             if (code !in 200..299) {
                 throw IllegalStateException("Azure translation failed ($code): ${errorDetail(response)}")
             }
-            return JSONArray(response)
-                .getJSONObject(0)
-                .getJSONArray("translations")
-                .getJSONObject(0)
-                .getString("text")
-                .trim()
+            val results = JSONArray(response)
+            if (results.length() != cleanTexts.size) {
+                throw IllegalStateException("Azure returned ${results.length()} translations for ${cleanTexts.size} caption items.")
+            }
+            return List(results.length()) { index ->
+                results.getJSONObject(index)
+                    .getJSONArray("translations")
+                    .getJSONObject(0)
+                    .getString("text")
+                    .trim()
+            }
         } finally {
             connection.disconnect()
         }
