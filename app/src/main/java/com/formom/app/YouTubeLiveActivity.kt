@@ -299,16 +299,24 @@ class YouTubeLiveActivity : AppCompatActivity() {
             ?: throw IllegalStateException("No caption tracks are available for this video.")
         if (tracks.length() == 0) throw IllegalStateException("This video has no captions.")
         val available = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }
-        val selected = available.firstOrNull { it.optString("languageCode").startsWith("en") }
-            ?: available.firstOrNull { it.optString("languageCode").startsWith("fa") }
+        val persian = available.firstOrNull { it.optString("languageCode").startsWith("fa") }
+        val english = available.firstOrNull { it.optString("languageCode").startsWith("en") }
+        // Prefer a native Persian track, then the fully offline English→Persian model.
+        // For other languages, ask YouTube's own caption service for its Persian
+        // auto-translation (no Google Cloud/Azure key or billing account is used).
+        val selected = persian ?: english
+            ?: available.firstOrNull { it.optBoolean("isTranslatable", false) }
             ?: throw IllegalStateException(
-                "Cloud-free YouTube caption dubbing currently supports English or Persian captions. " +
-                    "For other spoken languages, use Live internal-audio dubbing."
+                "This video has no Persian, English, or YouTube-translatable caption track. " +
+                    "Use Live internal-audio dubbing for this video."
             )
+        val selectedLanguage = selected.optString("languageCode", "auto")
+        val useYoutubePersian = persian == null && english == null
         val base = selected.optString("baseUrl")
         if (base.isBlank()) throw IllegalStateException("The caption track URL is missing.")
         val separator = if (base.contains('?')) "&" else "?"
-        return (base + separator + "fmt=vtt") to selected.optString("languageCode", "auto")
+        val query = if (useYoutubePersian) "tlang=fa&fmt=vtt" else "fmt=vtt"
+        return (base + separator + query) to if (useYoutubePersian) "fa" else selectedLanguage
     }
 
     private fun fetchVtt(trackUrl: String): List<RawCue> {
