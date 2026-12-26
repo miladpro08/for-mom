@@ -133,6 +133,18 @@
                 android:text="Start internal-audio dubbing" />
 
             <Button
+                android:id="@+id/btnSetupYoutubeCaptions"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="10dp"
+                android:text="Enable YouTube caption access" />
+
+            <Button
+                android:id="@+id/btnStartYoutubeCaptions"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="10dp"
+                android:text="Start live YouTube → Persian" />
+
+            <Button
                 android:id="@+id/btnFileMode"
                 style="@style/SecondaryButton"
                 android:layout_marginTop="10dp"
