@@ -4,27 +4,30 @@ import android.content.Context
 import com.formom.app.asr.WhisperAsr
 import com.formom.app.models.ModelCatalog
 import com.formom.app.models.ModelManager
+import com.formom.app.mt.GoogleCloudPersianTranslator
 import com.formom.app.mt.MarianTranslator
+import com.formom.app.mt.TranslationKeyStore
 import com.formom.app.tts.PersianTts
 import java.io.Closeable
 import java.io.File
 
 /**
- * Holds all loaded AI models for one dubbing session. Loading is CPU and
- * memory heavy, so a session loads once and releases everything when it stops.
+ * Holds all loaded AI models and the optional online translator for one dubbing session.
+ * Native models are loaded once and released when the session stops.
  */
 class Engines private constructor(
     private val modelsDir: File,
     private val asrThreads: Int,
     val asr: WhisperAsr,
     val translator: MarianTranslator,
+    val onlineTranslator: GoogleCloudPersianTranslator?,
     val tts: PersianTts,
     val vadModel: File
 ) : Closeable {
 
     private var translateAsr: WhisperAsr? = null
 
-    /** Whisper configured with task=translate. Loaded only when a non-English, non-Persian language appears. */
+    /** Whisper configured with task=translate. Used only by the offline fallback path. */
     @Synchronized
     fun translateAsr(): WhisperAsr {
         translateAsr?.let { return it }
@@ -49,14 +52,14 @@ class Engines private constructor(
             val asrThreads = recommendedThreads()
             EngineDiagnostics.stage(context, "Whisper ASR: loading")
             val asr = WhisperAsr.create(dir, "transcribe", asrThreads)
-            EngineDiagnostics.stage(context, "Whisper ASR: loaded; Marian translation: loading")
+            EngineDiagnostics.stage(context, "Whisper ASR: loaded; offline fallback translator: loading")
             val translator = try {
                 MarianTranslator.load(dir, 2)
             } catch (e: Exception) {
                 asr.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "Marian translation: loaded; Persian TTS: loading")
+            EngineDiagnostics.stage(context, "Offline fallback ready; Persian TTS: loading")
             val tts = try {
                 PersianTts.load(dir, 2)
             } catch (e: Exception) {
@@ -64,12 +67,20 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "All engines loaded")
+            val online = TranslationKeyStore.load(context)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { GoogleCloudPersianTranslator(it) }.getOrNull() }
+            EngineDiagnostics.stage(
+                context,
+                if (online != null) "All engines loaded; online Persian translation enabled"
+                else "All engines loaded; offline translation fallback active"
+            )
             return Engines(
                 modelsDir = dir,
                 asrThreads = asrThreads,
                 asr = asr,
                 translator = translator,
+                onlineTranslator = online,
                 tts = tts,
                 vadModel = File(dir, ModelCatalog.VAD_PATH)
             )
