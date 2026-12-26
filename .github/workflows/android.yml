@@ -58,12 +58,12 @@ jobs:
 
       - name: Prepare APK file
         if: github.ref == 'refs/heads/main'
-        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.2-diagnostic.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.3-live-dubbing.apk
 
       - name: Upload APK artifact
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: for-mom-diagnostic
+          name: for-mom-live-dubbing-v1.0.3
           path: for-mom-1.0.2-diagnostic.apk
 
