@@ -29,4 +29,10 @@ class GoogleCloudPersianTranslatorTest {
         assertTrue(payload.has("source"))
         assertEquals("es", payload.getString("source"))
     }
+
+    @Test
+    fun normalizesWhisperLanguageAliases() {
+        val payload = GoogleCloudPersianTranslator.buildPayload("你好", "zh")
+        assertEquals("zh-CN", payload.getString("source"))
+    }
 }
