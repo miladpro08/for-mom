@@ -189,27 +189,29 @@ class YouTubeLiveActivity : AppCompatActivity() {
                 }
                 val readyThreshold = minOf(8, rawCues.size)
                 withContext(Dispatchers.IO) {
-                    rawCues.forEachIndexed { index, cue ->
-                        val fa = translateToPersian(cue.text)
-                        if (fa.isNotBlank()) {
-                            captions.add(Caption(cue.startMs, cue.endMs, cue.text, fa))
-                            translatedTranscript.add(fa + "\n" + cue.text)
+                    var processed = 0
+                    rawCues.chunked(20).forEach { batch ->
+                        val translated = translateBatchToPersian(batch.map { it.text })
+                        batch.forEachIndexed { index, cue ->
+                            val fa = translated.getOrNull(index).orEmpty()
+                            if (fa.isNotBlank()) {
+                                captions.add(Caption(cue.startMs, cue.endMs, cue.text, fa))
+                                translatedTranscript.add(fa + "\n" + cue.text)
+                            }
                         }
-
-                        if ((index + 1) % 5 == 0 || (!playerShown && captions.size >= readyThreshold) || index == rawCues.lastIndex) {
-                            withContext(Dispatchers.Main) {
-                                transcriptView.text = translatedTranscript.take(100).joinToString("\n\n") +
-                                    if (translatedTranscript.size > 100) "\n\nShowing first 100 translated captions." else ""
-                                if (!playerShown && captions.size >= readyThreshold) {
-                                    showYouTubePlayer(videoId)
-                                    stopButton.visibility = android.view.View.VISIBLE
-                                    playerShown = true
-                                    status.text = "First captions are ready. Persian dubbing can start now; translating the remaining captions in the background (" + track.second + ")."
-                                } else if (playerShown) {
-                                    status.text = "Translating remaining captions… " + (index + 1) + "/" + rawCues.size
-                                } else {
-                                    status.text = "Preparing Persian captions… " + (index + 1) + "/" + rawCues.size
-                                }
+                        processed += batch.size
+                        withContext(Dispatchers.Main) {
+                            transcriptView.text = translatedTranscript.take(100).joinToString("\n\n") +
+                                if (translatedTranscript.size > 100) "\n\nShowing first 100 translated captions." else ""
+                            if (!playerShown && captions.size >= readyThreshold) {
+                                showYouTubePlayer(videoId)
+                                stopButton.visibility = android.view.View.VISIBLE
+                                playerShown = true
+                                status.text = "First captions are ready. Persian dubbing can start now; translating the remaining captions in the background (" + track.second + ")."
+                            } else if (playerShown) {
+                                status.text = "Translating remaining captions… " + processed + "/" + rawCues.size
+                            } else {
+                                status.text = "Preparing Persian captions… " + processed + "/" + rawCues.size
                             }
                         }
                     }
@@ -369,11 +371,11 @@ class YouTubeLiveActivity : AppCompatActivity() {
         }
     }
 
-    private fun translateToPersian(text: String): String {
+    private fun translateBatchToPersian(texts: List<String>): List<String> {
         val credentials = TranslationKeyStore.load(applicationContext)
             ?: throw IllegalStateException("Configure Azure Translator key and region in For Mom settings first.")
         return AzurePersianTranslator(credentials.translatorKey, credentials.region)
-            .translate(text, sourceLanguage = "")
+            .translateBatch(texts, sourceLanguage = "")
     }
 
     private fun httpGet(address: String): String {
