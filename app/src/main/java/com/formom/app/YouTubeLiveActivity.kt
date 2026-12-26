@@ -210,8 +210,18 @@ class YouTubeLiveActivity : AppCompatActivity() {
         generation++
         audioPlayer?.stop()
         audioPlayer = null
-        runCatching { tts?.close() }
+        // Serialize native TTS destruction behind any in-flight synthesis call.
+        // Closing sherpa-onnx while generate() is running can crash the process.
+        val oldVoice = tts
+        val oldPlayer = audioPlayer
         tts = null
+        audioPlayer = null
+        runCatching {
+            dubExecutor.execute {
+                runCatching { oldPlayer?.stop() }
+                runCatching { oldVoice?.close() }
+            }
+        }
         nextCaption = 0
         currentCaption.visibility = android.view.View.GONE
         stopButton.visibility = android.view.View.GONE
@@ -220,7 +230,8 @@ class YouTubeLiveActivity : AppCompatActivity() {
     override fun onDestroy() {
         stopDubbing()
         loadJob?.cancel()
-        dubExecutor.shutdownNow()
+        // Let the queued native-resource cleanup finish after any active synthesis.
+        dubExecutor.shutdown()
         webView.removeJavascriptInterface("ForMomBridge")
         webView.stopLoading()
         webView.destroy()
