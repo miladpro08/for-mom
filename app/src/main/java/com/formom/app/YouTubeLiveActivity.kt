@@ -234,10 +234,15 @@ class YouTubeLiveActivity : AppCompatActivity() {
               function onYouTubeIframeAPIReady(){
                 player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
                   playerVars:{playsinline:1,rel:0},
-                  events:{onReady:function(){setInterval(function(){
-                    try{if(player){var s=player.getPlayerState();if(s===1)ForMomBridge.onTime(player.getCurrentTime());}},180);
-                  },onStateChange:function(e){if(e.data===1)ForMomBridge.onPlay();else if(e.data===2||e.data===0)ForMomBridge.onPause();},
-                  onError:function(e){ForMomBridge.onPlayerError(e.data);}}});
+                  events:{
+                    onReady:function(){setInterval(function(){
+                      try {
+                        if(player && player.getPlayerState()===1) ForMomBridge.onTime(player.getCurrentTime());
+                      } catch(e) {}
+                    },180);},
+                    onStateChange:function(e){if(e.data===1)ForMomBridge.onPlay();else if(e.data===2||e.data===0)ForMomBridge.onPause();},
+                    onError:function(e){ForMomBridge.onPlayerError(e.data);}
+                  }});
               }
             </script></body></html>
         """.trimIndent()
@@ -247,14 +252,13 @@ class YouTubeLiveActivity : AppCompatActivity() {
     private fun stopDubbing() {
         playing.set(false)
         generation++
-        audioPlayer?.stop()
-        audioPlayer = null
-        // Serialize native TTS destruction behind any in-flight synthesis call.
-        // Closing sherpa-onnx while generate() is running can crash the process.
-        val oldVoice = tts
+        // Capture resources before clearing fields; cleanup runs behind any
+        // in-flight synthesis call to avoid releasing sherpa-onnx during generate().
         val oldPlayer = audioPlayer
-        tts = null
+        val oldVoice = tts
         audioPlayer = null
+        tts = null
+        runCatching { oldPlayer?.stop() }
         runCatching {
             dubExecutor.execute {
                 runCatching { oldPlayer?.stop() }
