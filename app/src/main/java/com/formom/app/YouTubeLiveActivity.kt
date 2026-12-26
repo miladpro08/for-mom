@@ -67,6 +67,9 @@ class YouTubeLiveActivity : AppCompatActivity() {
                 val timeMs = (seconds * 1000.0).toLong()
                 while (nextCaption < captions.size && captions[nextCaption].startMs <= timeMs + 120) {
                     val item = captions[nextCaption++]
+                    // If playback jumped forward or synthesis fell behind, don't
+                    // speak captions whose on-screen interval has already passed.
+                    if (item.endMs < timeMs - 350L) continue
                     runOnUiThread {
                         if (gen == generation && !isFinishing) {
                             currentCaption.text = item.persian
@@ -75,7 +78,9 @@ class YouTubeLiveActivity : AppCompatActivity() {
                     }
                     val voice = tts ?: continue
                     runCatching {
-                        audioPlayer?.enqueue(voice.synthesize(item.persian), dropOld = false)
+                        // Keep at most two pending clips so speech doesn't drift
+                        // progressively behind the video when TTS is slower than playback.
+                        audioPlayer?.enqueue(voice.synthesize(item.persian), dropOld = true)
                     }.onFailure {
                         runOnUiThread { status.text = "Persian voice error: " + (it.message ?: "unknown") }
                     }
