@@ -1,8 +1,6 @@
 name: Azure integration unit tests
 
 on:
-  push:
-    branches: [feature/azure-persian-dubbing]
   pull_request:
     branches: [feature/live-youtube-transcript-fa]
   workflow_dispatch:
