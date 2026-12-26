@@ -73,11 +73,6 @@
                 android:layout_marginTop="12dp"
                 android:text="Download models" />
 
-            <Button
-                android:id="@+id/btnTranslationSettings"
-                style="@style/SecondaryButton"
-                android:layout_marginTop="10dp"
-                android:text="Configure online translation (Google Cloud)" />
         </LinearLayout>
 
         <!-- Permissions -->
