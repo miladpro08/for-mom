@@ -23,7 +23,7 @@ class AzureSpeechTts(
     fun synthesize(text: String): FloatArray {
         val clean = text.trim()
         require(clean.isNotEmpty()) { "There is no Persian text to synthesize." }
-        val ssml = """<speak version="1.0" xml:lang="fa-IR"><voice name="$voiceName">${escapeXml(clean)}</voice></speak>"""
+        val ssml = buildSsml(clean)
         val connection = (URL("https://$region.tts.speech.microsoft.com/cognitiveservices/v1")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -57,6 +57,9 @@ class AzureSpeechTts(
             connection.disconnect()
         }
     }
+
+    internal fun buildSsml(value: String): String =
+        """<speak version="1.0" xml:lang="fa-IR"><voice name="$voiceName">${escapeXml(value)}</voice></speak>"""
 
     private fun escapeXml(value: String): String = value
         .replace("&", "&amp;")
