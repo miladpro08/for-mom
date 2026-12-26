@@ -2,6 +2,7 @@ package com.formom.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -37,6 +38,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPermissions: Button
     private lateinit var btnStartDubbing: Button
     private lateinit var btnFileMode: Button
+    private lateinit var btnSetupYoutubeCaptions: Button
+    private lateinit var btnStartYoutubeCaptions: Button
     private lateinit var btnBenchmark: Button
     private lateinit var btnVoiceTest: Button
     private lateinit var tvLog: TextView
@@ -61,6 +64,8 @@ class MainActivity : AppCompatActivity() {
         btnPermissions = findViewById(R.id.btnPermissions)
         btnStartDubbing = findViewById(R.id.btnStartDubbing)
         btnFileMode = findViewById(R.id.btnFileMode)
+        btnSetupYoutubeCaptions = findViewById(R.id.btnSetupYoutubeCaptions)
+        btnStartYoutubeCaptions = findViewById(R.id.btnStartYoutubeCaptions)
         btnBenchmark = findViewById(R.id.btnBenchmark)
         btnVoiceTest = findViewById(R.id.btnVoiceTest)
         tvLog = findViewById(R.id.tvLog)
@@ -73,6 +78,8 @@ class MainActivity : AppCompatActivity() {
         btnDownloadModels.setOnClickListener { startDownload() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
+        btnSetupYoutubeCaptions.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        btnStartYoutubeCaptions.setOnClickListener { startYoutubeCaptionDubbing() }
         btnFileMode.setOnClickListener {
             if (!downloading && !busy) {
                 if (!ensureModels()) return@setOnClickListener
@@ -145,6 +152,8 @@ class MainActivity : AppCompatActivity() {
             else -> "Start internal-audio dubbing"
         }
         btnFileMode.isEnabled = !downloading
+        btnSetupYoutubeCaptions.isEnabled = !downloading && !busy
+        btnStartYoutubeCaptions.isEnabled = status.ready && !downloading && !busy
         btnBenchmark.isEnabled = status.ready && !downloading && !busy
         btnVoiceTest.isEnabled = status.ready && !downloading && !busy
     }
@@ -188,6 +197,25 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, CaptureConsentActivity::class.java))
     }
 
+    private fun startYoutubeCaptionDubbing() {
+        if (downloading || busy) return
+        if (!ensureModels()) return
+        if (!hasOverlayPermission()) {
+            appendLog("Grant Display over other apps permission first.")
+            requestPermissionsAndOverlay()
+            return
+        }
+        val component = ComponentName(this, com.formom.app.service.YoutubeCaptionAccessibilityService::class.java)
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == component }
+        if (!enabled) {
+            appendLog("Enable For Mom's YouTube caption access in Accessibility settings, then return and tap Start.")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        com.formom.app.service.YoutubeCaptionDubbingService.start(this)
+        appendLog("Live YouTube caption translation started. Open YouTube, enable captions, and play a video.")
+    }
     private fun startDownload() {
         if (downloading || busy) return
         downloading = true
