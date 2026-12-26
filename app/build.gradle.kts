@@ -13,8 +13,8 @@ android {
         applicationId = "com.formom.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.3-live-dubbing"
+        versionCode = 5
+        versionName = "1.0.4-live-dubbing"
 
         ndk {
             // Phones with Android 10+ are almost all arm64. Keep 32-bit ARM for older budget phones.
