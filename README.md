@@ -76,7 +76,8 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 
 ## Live dubbing
 
-1. Optional: tap **Configure online translation (Google Cloud)** and enter a Google Cloud Translation API key. Enable the Cloud Translation API and billing in your Google Cloud project. The key is encrypted using Android Keystore on the phone. If you skip this, For Mom uses its original offline translator.\n2. In For Mom tap **Start live voice dubbing (YouTube / other apps)**.
+1. Optional: tap **Configure Azure translation and Persian voice** and enter an Azure Translator key and region. Add an Azure Speech key to enable the neural Persian voice. Credentials are encrypted with Android Keystore. Azure usage may incur charges. Without Azure credentials, internal-audio dubbing uses the existing offline translator and Piper voice.
+2. In For Mom tap **Start live voice dubbing (YouTube / other apps)**.
 3. Android shows its screen-capture consent dialog. For Mom uses that consent **only to capture
    internal audio**; it does not create a virtual display and does not record the screen.
    Tap **Allow / Start now**.
