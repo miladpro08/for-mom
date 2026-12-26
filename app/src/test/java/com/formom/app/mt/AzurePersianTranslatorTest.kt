@@ -14,6 +14,15 @@ class AzurePersianTranslatorTest {
     }
 
     @Test
+    fun normalizesChineseAliasForAzure() {
+        val client = AzurePersianTranslator("not-a-real-key", "westeurope")
+        assertEquals(
+            "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=fa&from=zh-Hans",
+            client.buildUrl("zh")
+        )
+    }
+
+    @Test
     fun automaticSourceDetectionOmitsFromParameter() {
         val client = AzurePersianTranslator("not-a-real-key", "westeurope")
         assertEquals(
