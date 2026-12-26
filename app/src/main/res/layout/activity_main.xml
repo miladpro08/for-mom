@@ -77,7 +77,7 @@
                 android:id="@+id/btnTranslationSettings"
                 style="@style/SecondaryButton"
                 android:layout_marginTop="10dp"
-                android:text="Configure online translation (Google Cloud)" />
+                android:text="Configure Azure translation and Persian voice" />
         </LinearLayout>
 
         <!-- Permissions -->
