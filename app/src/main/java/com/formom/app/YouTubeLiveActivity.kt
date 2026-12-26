@@ -179,11 +179,10 @@ class YouTubeLiveActivity : AppCompatActivity() {
                 azureTts = credentials?.speechKey?.takeIf { it.isNotBlank() }?.let { key ->
                     AzureSpeechTts(key, credentials.region)
                 }
-                tts = if (azureTts == null) {
-                    withContext(Dispatchers.IO) {
-                        PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
-                    }
-                } else null
+                // Keep Piper loaded as a real fallback if Azure Speech is unavailable.
+                tts = withContext(Dispatchers.IO) {
+                    PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
+                }
                 val readyThreshold = minOf(8, rawCues.size)
                 withContext(Dispatchers.IO) {
                     rawCues.forEachIndexed { index, cue ->
