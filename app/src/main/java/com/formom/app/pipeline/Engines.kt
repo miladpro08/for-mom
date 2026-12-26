@@ -4,15 +4,13 @@ import android.content.Context
 import com.formom.app.asr.WhisperAsr
 import com.formom.app.models.ModelCatalog
 import com.formom.app.models.ModelManager
-import com.formom.app.mt.GoogleCloudPersianTranslator
 import com.formom.app.mt.MarianTranslator
-import com.formom.app.mt.TranslationKeyStore
 import com.formom.app.tts.PersianTts
 import java.io.Closeable
 import java.io.File
 
 /**
- * Holds all loaded AI models and the optional online translator for one dubbing session.
+ * Holds the on-device AI models for one dubbing session.
  * Native models are loaded once and released when the session stops.
  */
 class Engines private constructor(
@@ -20,7 +18,6 @@ class Engines private constructor(
     private val asrThreads: Int,
     val asr: WhisperAsr,
     val translator: MarianTranslator,
-    val onlineTranslator: GoogleCloudPersianTranslator?,
     val tts: PersianTts,
     val vadModel: File
 ) : Closeable {
@@ -67,20 +64,12 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
-            val online = TranslationKeyStore.load(context)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { GoogleCloudPersianTranslator(it) }.getOrNull() }
-            EngineDiagnostics.stage(
-                context,
-                if (online != null) "All engines loaded; online Persian translation enabled"
-                else "All engines loaded; offline translation fallback active"
-            )
+            EngineDiagnostics.stage(context, "All engines loaded; offline Persian translation active")
             return Engines(
                 modelsDir = dir,
                 asrThreads = asrThreads,
                 asr = asr,
                 translator = translator,
-                onlineTranslator = online,
                 tts = tts,
                 vadModel = File(dir, ModelCatalog.VAD_PATH)
             )
