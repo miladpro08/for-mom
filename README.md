@@ -1,15 +1,15 @@
 # For Mom
 
-Standalone Android app (package `com.formom.app`, Android 10+) that turns supported app playback into spoken Persian dubbing in near real time. It captures **internal playback audio**, never the microphone. The original on-device translation remains available offline; optional Google Cloud Translation translates each recognized transcript segment directly from its detected source language to Persian.
+Standalone Android app (package `com.formom.app`, Android 10+) that turns supported app playback into spoken Persian dubbing in near real time. It captures **internal playback audio**, never the microphone. The original on-device translation remains available offline; optional Azure AI Translator translates each recognized transcript segment directly from its detected source language to Persian, and Azure Speech can provide a neural Persian voice.
 
 - Live dubbing with a floating start/stop button, Persian subtitle overlay and spoken Persian dub
 - File-dubbing mode for videos and audio files on the phone
 - On-phone benchmark screen (ASR, translation, TTS, end-to-end)
-- No root or PC required; online translation is optional and sends transcript text (not captured audio) to Google Cloud over HTTPS
+- No root or PC required; online translation is optional and sends transcript text (not captured audio) to Azure over HTTPS
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: live direct-to-Persian online translation is being integrated and is not yet a release.
+> Status: Azure direct-to-Persian online translation and neural Persian speech are being integrated and is not yet a release.
 > The current feature branch is undergoing compile/unit-test checks. No APK is being built at this
 > intermediate stage, and no physical-phone YouTube playback test has been completed.
 
@@ -49,7 +49,7 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
   For Mom cannot promise support for every app.
 - If the captured stream is exact silence for 6 seconds, For Mom shows:
   “No internal audio for 6 s. This app may block playback capture, or playback is paused.”
-- **Language coverage:** Whisper tiny detects/transcribes many languages. With a Google Cloud Translation API key configured, each non-Persian transcript segment is translated directly from its detected source language to Persian. Without a key, the original offline English-bridge/Marian path remains available. Persian speech is passed through to the Persian voice.
+- **Language coverage:** Whisper tiny detects/transcribes many languages. With an Azure Translator key and region configured, each non-Persian transcript segment is translated directly from its detected source language to Persian. An optional Azure Speech key enables the Dilara neural Persian voice; without it, the existing offline Piper voice is used. Without a key, the original offline English-bridge/Marian path remains available. Persian speech is passed through to the Persian voice.
 - Near real time is best effort. Speech is dubbed in VAD segments (up to 6 s, cut at pauses).
   If speech comes faster than the phone can process, the oldest waiting segment is dropped to
   keep the dub close to the video. On Snapdragon 855 expect usable but not instant results;
