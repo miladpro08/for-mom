@@ -1,17 +1,15 @@
 # For Mom
 
-Standalone Android app (package `com.formom.app`, Android 10+) that turns supported app playback into spoken Persian dubbing in near real time. It captures **internal playback audio**, never the microphone. The original on-device translation remains available offline; optional Google Cloud Translation translates each recognized transcript segment directly from its detected source language to Persian.
+Standalone Android app (package `com.formom.app`, Android 10+) that turns supported app playback into spoken Persian dubbing in near real time. It captures **internal playback audio**, never the microphone. Speech recognition, English-to-Persian translation and Persian speech synthesis run on-device; there is no cloud translation service or API key.
 
 - Live dubbing with a floating start/stop button, Persian subtitle overlay and spoken Persian dub
 - File-dubbing mode for videos and audio files on the phone
 - On-phone benchmark screen (ASR, translation, TTS, end-to-end)
-- No root or PC required; online translation is optional and sends transcript text (not captured audio) to Google Cloud over HTTPS
+- No root, PC, cloud translation account, API key or translation subscription required. Internet is used to fetch YouTube videos/captions and download models.
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: live direct-to-Persian online translation is being integrated and is not yet a release.
-> The current feature branch is undergoing compile/unit-test checks. No APK is being built at this
-> intermediate stage, and no physical-phone YouTube playback test has been completed.
+ > Status: offline YouTube caption dubbing and cloud-API removal are being verified. No APK is being built at this intermediate stage; physical-phone playback and synchronization tests are still required.
 
 ## What it does
 
@@ -25,12 +23,12 @@ other app playback ──► Android playback capture (MediaProjection, internal
                      ▼
        detected source-language transcript
                      │
-          ┌──────────┴───────────┐
-          ▼                      ▼
- Google Cloud direct        offline fallback
- source → Persian           English bridge → Persian
-          └──────────┬───────────┘
-                     ▼
+          Persian? ──┴── other language
+              │              │
+          pass through   Whisper translate → English
+                             │
+                         Marian en → fa
+                             │
                             Persian subtitle overlay
                                       +
                             Persian Piper voice (offline TTS) → AudioTrack
@@ -49,7 +47,7 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
   For Mom cannot promise support for every app.
 - If the captured stream is exact silence for 6 seconds, For Mom shows:
   “No internal audio for 6 s. This app may block playback capture, or playback is paused.”
-- **Language coverage:** Whisper tiny detects/transcribes many languages. With a Google Cloud Translation API key configured, each non-Persian transcript segment is translated directly from its detected source language to Persian. Without a key, the original offline English-bridge/Marian path remains available. Persian speech is passed through to the Persian voice.
+- **Language coverage:** Whisper tiny recognizes many languages. Persian speech is passed through. Other speech is translated by Whisper's on-device translate task to English, then by the on-device Marian English→Persian model. YouTube caption mode uses Marian for English captions and passes Persian captions through; captions in other languages require live internal-audio mode. No online translation fallback exists.
 - Near real time is best effort. Speech is dubbed in VAD segments (up to 6 s, cut at pauses).
   If speech comes faster than the phone can process, the oldest waiting segment is dropped to
   keep the dub close to the video. On Snapdragon 855 expect usable but not instant results;
@@ -76,7 +74,7 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 
 ## Live dubbing
 
-1. Optional: tap **Configure online translation (Google Cloud)** and enter a Google Cloud Translation API key. Enable the Cloud Translation API and billing in your Google Cloud project. The key is encrypted using Android Keystore on the phone. If you skip this, For Mom uses its original offline translator.\n2. In For Mom tap **Start live voice dubbing (YouTube / other apps)**.
+1. In For Mom tap **Start live voice dubbing (YouTube / other apps)**. All translation and speech synthesis run on-device.
 3. Android shows its screen-capture consent dialog. For Mom uses that consent **only to capture
    internal audio**; it does not create a virtual display and does not record the screen.
    Tap **Allow / Start now**.
@@ -177,8 +175,7 @@ To also run the real-tokenizer parity test locally, point it at a folder that co
 gradle testDebugUnitTest -Dmarian.dir=/path/to/marian
 ```
 
-GitHub Actions (`.github/workflows/android.yml`) fetches the benchmark clip, runs the tests,
-builds the APK and publishes it to the `v1.0.1` GitHub release on each push to `main`.
+GitHub Actions fetches the benchmark clip and runs unit tests on development branches. APK assembly is reserved for the completed `main` branch build.
 (The Gradle wrapper JAR and the benchmark WAV are not stored in the repository; CI fetches the
 WAV and installs Gradle 8.7.)
 
