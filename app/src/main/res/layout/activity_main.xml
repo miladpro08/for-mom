@@ -24,7 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
-            android:text="Offline Persian dubbing for internal audio. Android 10+." />
+            android:text="Live Persian voice dubbing for supported internal audio. Android 10+." />
 
         <!-- Models -->
         <LinearLayout
@@ -72,6 +72,7 @@
                 style="@style/PrimaryButton"
                 android:layout_marginTop="12dp"
                 android:text="Download models" />
+
         </LinearLayout>
 
         <!-- Permissions -->
@@ -127,6 +128,12 @@
                 android:text="Start dubbing, then play a video or audio in another app. Android shows a capture consent dialog. Tap the floating button to stop or start. The original audio keeps playing." />
 
             <Button
+                android:id="@+id/btnYouTubeDubbing"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="12dp"
+                android:text="YouTube captions → Persian voice" />
+
+            <Button
                 android:id="@+id/btnStartDubbing"
                 style="@style/PrimaryButton"
                 android:layout_marginTop="12dp"
@@ -172,7 +179,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingExtra="4dp"
-                android:text="• Android lets For Mom capture other apps' media audio, but each app can opt out. Apps that block capture (often DRM video and music apps) will give silence; For Mom reports this after 6 seconds.\n• The RECORD_AUDIO permission is called “microphone” by Android, but For Mom uses it only for internal playback capture. It never opens the microphone.\n• For Mom's own voice is marked as not capturable, so the dub never feeds back into the recognizer.\n• Translation uses English as a bridge: speech → detected language → English (Whisper translate for non-English) → Persian. Persian speech is transcribed directly. Accuracy is limited by the small on-device models, especially for languages other than English or Persian.\n• After the models are downloaded, no network connection is used." />
+                android:text="• Android lets For Mom capture other apps' media audio, but each app can opt out. Apps that block capture (often DRM video and music apps) deliver silence; For Mom reports this after 6 seconds.\n• The RECORD_AUDIO permission is called “microphone” by Android, but For Mom uses it only for internal playback capture and never opens the microphone.\n• For Mom's own voice is marked as not capturable, so the dub never feeds back into the recognizer.\n• Live dubbing uses Whisper to transcribe speech, then translates non-Persian speech to English with Whisper and from English to Persian with the on-device Marian model. Persian speech passes through directly.\n• Translation and voice generation run on this phone. Internet is only needed for model downloads and YouTube video/caption access." />
         </LinearLayout>
 
         <!-- Log -->

@@ -10,8 +10,8 @@ import java.io.Closeable
 import java.io.File
 
 /**
- * Holds all loaded AI models for one dubbing session. Loading is CPU and
- * memory heavy, so a session loads once and releases everything when it stops.
+ * Holds the on-device AI models for one dubbing session.
+ * Native models are loaded once and released when the session stops.
  */
 class Engines private constructor(
     private val modelsDir: File,
@@ -24,7 +24,7 @@ class Engines private constructor(
 
     private var translateAsr: WhisperAsr? = null
 
-    /** Whisper configured with task=translate. Loaded only when a non-English, non-Persian language appears. */
+    /** Whisper configured with task=translate. Used only by the offline fallback path. */
     @Synchronized
     fun translateAsr(): WhisperAsr {
         translateAsr?.let { return it }
@@ -49,14 +49,14 @@ class Engines private constructor(
             val asrThreads = recommendedThreads()
             EngineDiagnostics.stage(context, "Whisper ASR: loading")
             val asr = WhisperAsr.create(dir, "transcribe", asrThreads)
-            EngineDiagnostics.stage(context, "Whisper ASR: loaded; Marian translation: loading")
+            EngineDiagnostics.stage(context, "Whisper ASR: loaded; offline fallback translator: loading")
             val translator = try {
                 MarianTranslator.load(dir, 2)
             } catch (e: Exception) {
                 asr.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "Marian translation: loaded; Persian TTS: loading")
+            EngineDiagnostics.stage(context, "Offline fallback ready; Persian TTS: loading")
             val tts = try {
                 PersianTts.load(dir, 2)
             } catch (e: Exception) {
@@ -64,7 +64,7 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "All engines loaded")
+            EngineDiagnostics.stage(context, "All engines loaded; offline Persian translation active")
             return Engines(
                 modelsDir = dir,
                 asrThreads = asrThreads,

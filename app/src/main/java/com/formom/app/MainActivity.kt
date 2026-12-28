@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPermissions: TextView
     private lateinit var btnPermissions: Button
     private lateinit var btnStartDubbing: Button
+    private lateinit var btnYouTubeDubbing: Button
     private lateinit var btnFileMode: Button
     private lateinit var btnBenchmark: Button
     private lateinit var btnVoiceTest: Button
@@ -52,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        clearLegacyGoogleTranslationCredential()
 
         tvModelsStatus = findViewById(R.id.tvModelsStatus)
         progressModels = findViewById(R.id.progressModels)
@@ -60,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         tvPermissions = findViewById(R.id.tvPermissions)
         btnPermissions = findViewById(R.id.btnPermissions)
         btnStartDubbing = findViewById(R.id.btnStartDubbing)
+        btnYouTubeDubbing = findViewById(R.id.btnYouTubeDubbing)
         btnFileMode = findViewById(R.id.btnFileMode)
         btnBenchmark = findViewById(R.id.btnBenchmark)
         btnVoiceTest = findViewById(R.id.btnVoiceTest)
@@ -73,6 +76,12 @@ class MainActivity : AppCompatActivity() {
         btnDownloadModels.setOnClickListener { startDownload() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
+        btnYouTubeDubbing.setOnClickListener {
+            if (!downloading && !busy) {
+                if (!ensureModels()) return@setOnClickListener
+                startActivity(Intent(this, YouTubeLiveActivity::class.java))
+            }
+        }
         btnFileMode.setOnClickListener {
             if (!downloading && !busy) {
                 if (!ensureModels()) return@setOnClickListener
@@ -138,11 +147,12 @@ class MainActivity : AppCompatActivity() {
             if (hasOverlayPermission() && hasRecordPermission() && hasNotificationPermission()) View.GONE else View.VISIBLE
 
         btnStartDubbing.isEnabled = !downloading && !busy
+        btnYouTubeDubbing.isEnabled = status.ready && !downloading && !busy
         btnStartDubbing.text = when {
             downloading -> "Downloading models…"
             busy -> "Working…"
             !status.ready -> "Download models first"
-            else -> "Start internal-audio dubbing"
+            else -> "Start live voice dubbing (YouTube / other apps)"
         }
         btnFileMode.isEnabled = !downloading
         btnBenchmark.isEnabled = status.ready && !downloading && !busy
@@ -296,6 +306,17 @@ class MainActivity : AppCompatActivity() {
             busy = false
             updateUi()
             appendLog(message)
+        }
+    }
+
+    private fun clearLegacyGoogleTranslationCredential() {
+        // Remove a key saved by older builds; translation is now entirely on-device.
+        getSharedPreferences("formom_translation_settings", MODE_PRIVATE).edit().clear().apply()
+        runCatching {
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry("formom_translation_key_v1")
+            }
         }
     }
 
