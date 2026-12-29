@@ -37,6 +37,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnVoiceTest: Button
     private lateinit var tvLog: TextView
     private lateinit var btnShare: Button
+    private lateinit var etMainYoutubeUrl: android.widget.EditText
+    private lateinit var btnMainTranslate: Button
 
     private var modelsReady = false
     private var modelsInitializing = false
@@ -61,6 +63,8 @@ class MainActivity : AppCompatActivity() {
         btnVoiceTest = findViewById(R.id.btnVoiceTest)
         tvLog = findViewById(R.id.tvLog)
         btnShare = findViewById(R.id.btnShare)
+        etMainYoutubeUrl = findViewById(R.id.etMainYoutubeUrl)
+        btnMainTranslate = findViewById(R.id.btnMainTranslate)
 
         com.formom.app.pipeline.EngineDiagnostics.last(this)?.let { stage ->
             appendLog("Last engine stage: $stage")
@@ -78,6 +82,19 @@ class MainActivity : AppCompatActivity() {
         btnBenchmark.setOnClickListener { runBenchmark() }
         btnVoiceTest.setOnClickListener { runVoiceTest() }
         btnShare.setOnClickListener { shareText(lastShareText) }
+        btnMainTranslate.setOnClickListener {
+            if (busy) return@setOnClickListener
+            val input = etMainYoutubeUrl.text.toString()
+            if (com.formom.app.youtube.YoutubeUrlParser.extractVideoId(input) == null) {
+                Toast.makeText(this, R.string.youtube_main_bad_link, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (!ensureModels()) return@setOnClickListener
+            startActivity(
+                Intent(this, com.formom.app.youtube.YouTubeLinkActivity::class.java)
+                    .putExtra(com.formom.app.youtube.YouTubeLinkActivity.EXTRA_URL, input)
+            )
+        }
 
         // First launch: verify and unpack the models that are built into the app.
         // This runs in the background, needs no internet, and is skipped on later launches.
@@ -174,8 +191,9 @@ class MainActivity : AppCompatActivity() {
             modelsInitializing -> "Preparing built-in models…"
             busy -> "Working…"
             !modelsReady -> "Models need attention"
-            else -> "Start internal-audio dubbing"
+            else -> "Live translation (YouTube / other app)"
         }
+        btnMainTranslate.isEnabled = modelsReady && !busy
         btnFileMode.isEnabled = modelsReady && !busy
         btnBenchmark.isEnabled = modelsReady && !busy
         btnVoiceTest.isEnabled = modelsReady && !busy
