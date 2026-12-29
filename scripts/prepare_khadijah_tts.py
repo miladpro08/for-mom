@@ -108,11 +108,12 @@ def main() -> None:
 
     verify_path = ROOT / "scripts/verify_apk.py"
     verify = verify_path.read_text(encoding="utf-8")
-    old = '    "assets/models/tts/vits-piper-fa.tar.bz2": (20964438, "99bd3b912261c1a87a3f7930555622b36174b3e459e6bc153ba5fc743b931d9d"),'
+    pattern = rf'    "assets/models/tts/[^"]+": \\(\\d+, "[0-9a-fA-F]+|pending"\\),'
     new = f'    "assets/models/tts/{ARCHIVE_NAME}": ({archive.stat().st_size}, "{sha(archive)}"),'
-    if old not in verify:
-        raise RuntimeError("Could not locate old Piper asset entry in APK verifier")
-    verify_path.write_text(verify.replace(old, new, 1), encoding="utf-8")
+    updated, count = re.subn(pattern, lambda _: new, verify, count=1)
+    if count != 1:
+        raise RuntimeError("Could not locate exactly one TTS asset entry in APK verifier")
+    verify_path.write_text(updated, encoding="utf-8")
     print(f"Prepared {archive} ({archive.stat().st_size} bytes)")
     print(f"Model SHA-256: {MODEL_SHA}")
     print(f"Vocoder SHA-256: {VOCODER_SHA}")
