@@ -46,20 +46,25 @@ object ModelCatalog {
     const val VAD_BYTES = 643_854L
     const val VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 
-    // Persian Piper voice (gyro medium, int8) with espeak-ng data.
-    const val TTS_DIR = "tts/vits-piper-fa_IR-gyro-medium-int8"
-    const val TTS_MODEL_FILE = "fa_IR-gyro-medium.onnx"
+    // Khadijah female Persian-English Matcha TTS with HiFi-GAN vocoder and eSpeak-ng data.
+    const val TTS_DIR = "tts/matcha-tts-fa_en-khadijah"
+    const val TTS_MODEL_FILE = "model.onnx"
     const val TTS_MODEL = "$TTS_DIR/$TTS_MODEL_FILE"
     const val TTS_TOKENS = "$TTS_DIR/tokens.txt"
+    const val TTS_VOCODER_FILE = "hifigan_v2.onnx"
+    const val TTS_VOCODER = "$TTS_DIR/$TTS_VOCODER_FILE"
     const val TTS_ESPEAK_DIR = "$TTS_DIR/espeak-ng-data"
-    const val TTS_TAR_BYTES = 20_964_438L
-    const val TTS_ARCHIVE_SHA256 = "99bd3b912261c1a87a3f7930555622b36174b3e459e6bc153ba5fc743b931d9d"
-    const val TTS_MODEL_BYTES = 18_304_614L
-    const val TTS_MODEL_SHA256 = "65125ab9a905395fa0560b991bf8f28101b3eede4e1f9182e63c93b5c275a3c0"
-    const val TTS_TOKENS_SHA256 = "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
-    const val TTS_ARCHIVE_PREFIX = "vits-piper-fa_IR-gyro-medium-int8/"
-    // Sum of the 359 files in vits-piper-fa_IR-gyro-medium-int8.tar.bz2 (measured at packaging time).
-    const val TTS_EXTRACTED_BYTES = 36_304_677L
+    const val TTS_TAR_BYTES = 1L
+    const val TTS_ARCHIVE_SHA256 = "pending"
+    const val TTS_MODEL_BYTES = 1L
+    const val TTS_MODEL_SHA256 = "f787627c08c782fc47b7d3a8131cfa25e58eb3a9de117a39723f36cab9c682bc"
+    const val TTS_VOCODER_BYTES = 1L
+    const val TTS_VOCODER_SHA256 = "a41d404cce7924493540238da5b30a4bc14b6ddaf1a37f3c79fa4f59548c19f0"
+    const val TTS_TOKENS_BYTES = 940L
+    const val TTS_TOKENS_SHA256 = "pending"
+    const val TTS_ARCHIVE_PREFIX = "matcha-tts-fa_en-khadijah/"
+    // Total unpacked Matcha model, vocoder, tokens and eSpeak-ng assets (set by CI staging).
+    const val TTS_EXTRACTED_BYTES = 1L
 
     // English -> Persian Marian translation model (int8 ONNX)
     const val MT_DIR = "mt/marian-en-fa"
@@ -81,7 +86,7 @@ object ModelCatalog {
 
     const val TINYASR_ASSET_DIR = "$ASSET_DIR/tinyasr"
     const val VAD_ASSET = "$ASSET_DIR/vad/silero_vad.onnx"
-    const val TTS_ASSET = "$ASSET_DIR/tts/vits-piper-fa.tar.bz2"
+    const val TTS_ASSET = "$ASSET_DIR/tts/matcha-fa_en-khadijah.tar.bz2"
     const val MT_ASSET_DIR = "$ASSET_DIR/mt"
 
     /** One plain file stored in the APK assets and copied to [relPath] under the model root. */
@@ -154,8 +159,9 @@ object ModelCatalog {
             .append(VAD_FILE.bytes).append('|').append(VAD_FILE.sha256).append('\n')
         sb.append("tts|").append(TTS_ARCHIVE.assetPath).append('|').append(TTS_ARCHIVE.relPath).append('|')
             .append(TTS_ARCHIVE.bytes).append('|').append(TTS_ARCHIVE.sha256).append('|')
-            .append(TTS_MODEL_BYTES).append('|').append(TTS_MODEL_SHA256).append('|')
-            .append(TTS_TOKENS_SHA256).append('|').append(TTS_EXTRACTED_BYTES).append('\n')
+             .append(TTS_MODEL_BYTES).append('|').append(TTS_MODEL_SHA256).append('|')
+            .append(TTS_VOCODER_BYTES).append('|').append(TTS_VOCODER_SHA256).append('|')
+            .append(TTS_TOKENS_BYTES).append('|').append(TTS_TOKENS_SHA256).append('|').append(TTS_EXTRACTED_BYTES).append('\n')
         for (f in MT_FILES) {
             sb.append("mt|").append(f.assetPath).append('|').append(f.relPath).append('|')
                 .append(f.bytes).append('|').append(f.sha256).append('\n')
@@ -178,8 +184,9 @@ object ModelCatalog {
     /** Checks a folder that already holds the final Persian voice files (used for the staging folder). */
     fun ttsDirReady(dir: File): Boolean =
         hasExactSize(File(dir, TTS_MODEL_FILE), TTS_MODEL_BYTES) &&
-            File(dir, "tokens.txt").length() > 500 &&
-            File(File(dir, "espeak-ng-data"), "fa_dict").exists()
+            hasExactSize(File(dir, TTS_VOCODER_FILE), TTS_VOCODER_BYTES) &&
+            hasExactSize(File(dir, "tokens.txt"), TTS_TOKENS_BYTES) &&
+            File(File(dir, "espeak-ng-data"), "fa_dict").isFile
 
     fun ttsReady(root: File): Boolean = ttsDirReady(File(root, TTS_DIR))
 
