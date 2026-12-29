@@ -7,7 +7,7 @@ Checks:
   * no obsolete Whisper file and no ".part" download file is packaged
   * both ARM ABIs contain libtinyasr_jni.so
   * optional (with --aapt): package name, versionCode, versionName, minSdk, native ABIs,
-    and that the INTERNET permission is not requested
+    and permissions (INTERNET is required for YouTube link mode; RECORD_AUDIO for capture)
 """
 
 import argparse
@@ -52,8 +52,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("apk")
     ap.add_argument("--aapt", default=os.environ.get("AAPT", ""))
-    ap.add_argument("--expected-version-code", default="5")
-    ap.add_argument("--expected-version-name", default="1.1.1")
+    ap.add_argument("--expected-version-code", default="6")
+    ap.add_argument("--expected-version-name", default="1.2.0")
     args = ap.parse_args()
 
     errors = []
@@ -134,8 +134,8 @@ def main() -> int:
                 errors.append("minSdk is not 29")
             if "native-code: 'arm64-v8a' 'armeabi-v7a'" not in text:
                 errors.append("native-code list does not match arm64-v8a and armeabi-v7a")
-            if "android.permission.INTERNET" in text:
-                errors.append("APK requests android.permission.INTERNET")
+            if "android.permission.INTERNET" not in text:
+                errors.append("APK is missing INTERNET (needed for YouTube link translation)")
             if "android.permission.RECORD_AUDIO" not in text:
                 errors.append("APK is missing RECORD_AUDIO (needed for playback capture)")
 
@@ -144,7 +144,7 @@ def main() -> int:
         for e in errors:
             print(" -", e)
         return 1
-    print("\nAPK verification passed: bundled models, native libraries, version metadata and offline manifest are correct.")
+    print("\nAPK verification passed: bundled models, native libraries, version metadata and permissions are correct.")
     return 0
 
 
