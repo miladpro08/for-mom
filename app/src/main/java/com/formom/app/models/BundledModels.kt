@@ -282,12 +282,13 @@ class BundledModelsInstaller(
             // 3. Verify the extracted files.
             if (files == 0 || bytes != ModelCatalog.TTS_EXTRACTED_BYTES) {
                 throw ModelInstallException(
-                    "The bundled Persian voice files failed verification after unpacking. " +
+                    "The bundled Khadijah Persian voice files failed verification after unpacking. " +
                         "Reinstall For Mom to restore them."
                 )
             }
             if (!ModelCatalog.ttsDirReady(destDir) ||
                 !sha256(File(destDir, ModelCatalog.TTS_MODEL_FILE)).equals(ModelCatalog.TTS_MODEL_SHA256, ignoreCase = true) ||
+                !sha256(File(destDir, ModelCatalog.TTS_VOCODER_FILE)).equals(ModelCatalog.TTS_VOCODER_SHA256, ignoreCase = true) ||
                 !sha256(File(destDir, "tokens.txt")).equals(ModelCatalog.TTS_TOKENS_SHA256, ignoreCase = true)
             ) {
                 throw ModelInstallException(
