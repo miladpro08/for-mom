@@ -1,19 +1,19 @@
 # For Mom
 
 Standalone Android app (package `com.formom.app`, Android 10+) that dubs speech from
-other apps into Persian in near real time, fully offline after a one-time model download.
-It captures **internal playback audio**, never the microphone.
+other apps into Persian in near real time, fully offline. All AI models are built into the
+APK; nothing is downloaded at runtime. It captures **internal playback audio**, never the microphone.
 
 - Live dubbing with a floating start/stop button, Persian subtitle overlay and spoken Persian dub
 - File-dubbing mode for videos and audio files on the phone
 - On-phone benchmark screen (ASR, translation, TTS, end-to-end)
-- No root, no PC, no account, no telemetry; no network use after models are installed
+- No root, no PC, no account, no telemetry, no network permission (no INTERNET permission)
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: v1.1.0 uses **TinyASR as the only speech-recognition engine**. It was compiled and tested
-> with real English and Persian audio through the same native library and Kotlin bridge that the
-> APK contains, on the build machine (x86_64). It has **not yet been run on a physical phone**.
+> Status: v1.1.1 bundles **TinyASR and every other AI model inside the APK**. It was compiled and
+> tested with real English and Persian audio through the same native library and Kotlin bridge that
+> the APK contains, on the build machine (x86_64). It has **not yet been run on a physical phone**.
 > See [TEST_REPORT.md](TEST_REPORT.md) for exactly what was and was not tested.
 
 ## What it does
@@ -45,7 +45,7 @@ segment is recognized with TinyASR's full-context file transcription.
 - Engine: [TinyASR](https://github.com/dkaraush/tinyasr) pinned to commit
   `ded454fb883c967cbb970a866170ada4b7f85fc9`, built from source in CI for `arm64-v8a` and
   `armeabi-v7a` (`libtinyasr_jni.so`, C API from `native/tinyasr_jni/tinyasr_jni.c`).
-- Model: `en-fa.tzf` (INT4, one model with **English and Persian**), downloaded at first run.
+- Model: `en-fa.tzf` (INT4, one model with **English and Persian**), built into the APK.
 - Language choice: `tinylid` spoken language ID (`tinylid.bin`, limited to `en` and `fa`).
 - Live dubbing: streaming session with live partial text (open sentence), commit events and
   end-of-turn detection; utterance end is also detected by relative silence (1 s) and a 15 s cap.
@@ -73,18 +73,19 @@ segment is recognized with TinyASR's full-context file transcription.
 ## Install and first run
 
 1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download
-   `for-mom-1.1.0.apk` (package `com.formom.app`).
+   `for-mom-1.1.1.apk` (package `com.formom.app`).
 2. Open the file. If Android asks, allow “Install unknown apps” for the browser/file manager.
-3. Open **For Mom**.
-4. **Step 1 – Download models.** Tap *Download models* (about 184 MB). Keep this screen open on
-   Wi-Fi until it finishes. Every file is checked: SHA-256 on the download and exact size after
-   unpacking. A dropped connection resumes; a damaged file is downloaded again.
-5. **Step 2 – Permissions.** Tap *Grant permissions*:
+3. Open **For Mom**. On first launch the app checks the AI models inside the APK, verifies their
+   SHA-256, unpacks them into private storage and verifies the extracted files (about 195 MB, needs
+   no internet and normally takes a few seconds). Later launches reuse the verified local copy.
+   If setup fails, For Mom shows the reason and a **Retry model setup** button; it never downloads
+   anything.
+4. **Step 2 – Permissions.** Tap *Grant permissions*:
    - Allow **Notifications** (Android 13+).
    - Allow **Microphone / Audio capture**. Android calls the `RECORD_AUDIO` permission
      “microphone”; For Mom uses it only for internal playback capture and never opens the microphone.
    - Turn on **Display over other apps** for the For Mom app (floating button and subtitles).
-6. **Step 3 – Test.** Tap *Test Persian voice* to check the offline Persian voice.
+5. **Step 3 – Test.** Tap *Test Persian voice* to check the offline Persian voice.
 
 ## Live dubbing
 
@@ -121,29 +122,40 @@ Sandbox reference (x86_64, 2 threads, **not a phone**) — see [TEST_REPORT.md](
 TinyASR English 0.34–0.42 s, Persian 0.36–0.37 s for 6.6 s / 9.5 s clips; end-to-end with
 translation and TTS not measurable on the sandbox because the TTS engine runs only on Android.
 
-## Models (downloaded on first run)
+## Bundled models (inside the APK, no downloads)
 
-| Component | Model | Files / size | Source |
+| Component | Model | Files / size in APK | Source |
 |---|---|---|---|
-| Speech recognition + built-in Silero VAD | TinyASR `en-fa.tzf` (English + Persian, INT4) | 34.6 MB (30.1 MB gz) | `dkaraush/tinyasr` at pinned commit `ded454f` (`models/`) |
-| TinyASR Silero VAD | `silero_vad.onnx` (v5/v6) | 2.2 MB (1.9 MB gz) | same |
-| Language ID | `tinylid.bin` | 4.4 MB (3.9 MB gz) | same |
-| Paragraph model | `tinypar.tpar` | 0.8 MB (0.7 MB gz) | same |
+| Speech recognition + built-in Silero VAD | TinyASR `en-fa.tzf` (English + Persian, INT4) | 34.6 MB | `dkaraush/tinyasr` at pinned commit `ded454f` (`models/`) |
+| TinyASR Silero VAD | `silero_vad.onnx` (v5/v6) | 2.2 MB | same |
+| Language ID | `tinylid.bin` | 4.4 MB | same |
+| Paragraph model | `tinypar.tpar` | 0.8 MB | same |
 | Voice activity detection (file mode segmenter) | Silero VAD (sherpa-onnx) | 0.64 MB | k2-fsa/sherpa-onnx releases |
-| Persian speech synthesis | Piper `fa_IR-gyro-medium` int8 + espeak-ng data | archive 21.0 MB (model 18.3 MB) | k2-fsa/sherpa-onnx releases (`tts-models`) |
-| English → Persian translation | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | 5 files, 125.8 MB | Hugging Face (main), `hf-mirror.com` |
-| Native libraries in APK | TinyASR (built from source in CI), sherpa-onnx v1.13.5, ONNX Runtime Android 1.27.0 | in APK | GitHub / JitPack / Maven Central |
+| Persian speech synthesis | Piper `fa_IR-gyro-medium` int8 + espeak-ng data | archive 21.0 MB (36.3 MB unpacked, 359 files) | k2-fsa/sherpa-onnx releases (`tts-models`) |
+| English → Persian translation | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | 5 files, 125.7 MB | Hugging Face |
+| Native libraries in APK | TinyASR (built from source in CI), sherpa-onnx v1.13.5, ONNX Runtime Android 1.27.0 | ABI-specific (`arm64-v8a`, `armeabi-v7a`) | GitHub / JitPack / Maven Central |
 
-Total download ≈ 184 MB. Stored under the app's private files directory. If one source fails, the app
-tries the next source and resumes a dropped connection from the last saved byte. Existing model
-files are never downloaded again. Obsolete Whisper files from 1.0.x are deleted automatically.
-After installation no network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
+All model files are packaged once in `assets/models/` inside the APK (about 189 MB before APK
+compression; unpacked size about 205 MB). The repository does not store these large binaries: the
+CI workflow stages them from the pinned sources above into `app/src/main/assets/models/`, checks
+the SHA-256 of every file, and then builds the APK. The shipped APK is self-contained and does not
+contact any server.
+
+On first launch For Mom checks that each bundled file exists, verifies its SHA-256, copies it to a
+staging folder through temporary files, verifies the extracted files (size and SHA-256), writes a
+readiness marker and swaps the staging folder into `filesDir/models`. Only after all checks pass is
+setup marked complete. Later launches reuse the verified local copy. If the bundled files are missing
+or damaged, the app shows a clear error and a retry button; no download is attempted. Obsolete
+Whisper files and old download leftovers from 1.0.x/1.1.0 are deleted automatically.
+See [NOTICE.md](NOTICE.md) for licenses and attribution.
 
 ## Privacy and permissions
 
+For Mom does **not** request the `INTERNET` permission; model setup and all features work without a
+network connection.
+
 | Permission | Why |
 |---|---|
-| `INTERNET` | Model download only |
 | `RECORD_AUDIO` | Required by Android for playback capture (`AudioPlaybackCaptureConfiguration`); microphone is never opened |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Keep live dubbing running while another app is in front |
 | `POST_NOTIFICATIONS` | Show the ongoing dubbing notification |
@@ -162,16 +174,24 @@ Requirements: JDK 17, Gradle 8.7, Android SDK platform 34 + build-tools 34.0.0, 
 The GitHub Actions workflow (`.github/workflows/android.yml`) does everything:
 
 1. checks out this repository and TinyASR at pinned commit `ded454fb883c967cbb970a866170ada4b7f85fc9`;
-2. builds `libtinyasr_jni.so` for the host and runs the unit tests with real English and Persian
-   clips through that library;
-3. builds `libtinyasr_jni.so` for `arm64-v8a` and `armeabi-v7a` into `app/src/main/jniLibs`;
-4. builds the release APK, checks the APK archive (TinyASR library present for both ABIs, no
-   Whisper files), uploads it and publishes the GitHub Release.
+2. stages every AI model from the pinned sources into `app/src/main/assets/models/` and checks
+   every file against its SHA-256 (the upstream TinyASR `.gz` archives are verified, then
+   decompressed to the plain upstream files that are packaged);
+3. builds `libtinyasr_jni.so` for the host and runs the unit tests (offline model setup with
+   network blocked, real English and Persian TinyASR tests with the bundled model files);
+4. builds `libtinyasr_jni.so` for `arm64-v8a` and `armeabi-v7a` into `app/src/main/jniLibs`;
+5. builds the release APK, checks the APK with `scripts/verify_apk.py` (ZIP integrity, signature,
+   every bundled model asset by SHA-256, native libraries for both ABIs, version metadata, and no
+   `INTERNET` permission), uploads it and publishes the GitHub Release.
 
-Local unit tests without native tests:
+The bundled asset folder `app/src/main/assets/models/` is generated, not committed; it is listed
+in `.gitignore`. A local build without staged assets will fail the model tests by design.
+
+Local unit tests (model setup and offline checks; native TinyASR tests are skipped without the
+extra properties):
 
 ```bash
-gradle testDebugUnitTest
+gradle testDebugUnitTest -Dbundled.models.dir="$PWD/app/src/main/assets/models"
 ```
 
 Local native integration tests (optional):
@@ -182,15 +202,17 @@ JNI_INC="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")/include"
 gcc -shared -fPIC -O2 -I"$JNI_INC" -I"$JNI_INC/linux" -I third_party/tinyasr/include \
   -o native/libtinyasr_jni-host.so native/tinyasr_jni/tinyasr_jni.c \
   third_party/tinyasr/target/release/libtinyasr.a -lm -lpthread -ldl
-# models dir must contain tinyasr/{en-fa.tzf,silero_vad.onnx,tinylid.bin}
-gradle testDebugUnitTest -Dtinyasr.lib="$PWD/native/libtinyasr_jni-host.so" -Dtinyasr.models.dir=/path/to/models
+# models dir must contain tinyasr/{en-fa.tzf,silero_vad.onnx,tinylid.bin,tinypar.tpar}
+gradle testDebugUnitTest -Dtinyasr.lib="$PWD/native/libtinyasr_jni-host.so" -Dtinyasr.models.dir=/path/to/models \
+  -Dbundled.models.dir="$PWD/app/src/main/assets/models"
+python3 scripts/verify_apk.py app/build/outputs/apk/release/app-release.apk --aapt "$ANDROID_HOME/build-tools/34.0.0/aapt"
 ```
 
 ### Project layout
 
 ```
 app/src/main/java/com/formom/app/
-  MainActivity.kt            setup, permissions, model download, benchmark, voice test
+  MainActivity.kt            setup, permissions, local model setup, benchmark, voice test
   CaptureConsentActivity.kt  Android capture consent, starts DubbingService
   FileDubbingActivity.kt     file picker, decode, prepare, synced playback
   service/DubbingService.kt  foreground service, MediaProjection lifecycle, overlay + pipeline
@@ -207,9 +229,13 @@ app/src/main/java/com/formom/app/
   mt/MarianTranslator.kt     ONNX Runtime greedy decoder with KV cache
   tts/PersianTts.kt          sherpa-onnx OfflineTts wrapper (Piper Persian voice)
   vad/SpeechSegmenter.kt     Silero VAD wrapper (file mode)
-  models/ModelCatalog.kt, ModelManager.kt  URLs, sizes, SHA-256, download/verify/gunzip
+  models/ModelCatalog.kt     bundled asset paths, sizes, SHA-256, extracted layout
+  models/BundledModels.kt    offline verify/unpack/atomic publish/reuse of bundled models
+  models/ModelManager.kt     Android AssetManager wrapper + obsolete file cleanup (no network)
   bench/Benchmark.kt         on-phone benchmark (English + Persian clips)
 native/tinyasr_jni/tinyasr_jni.c  JNI bridge to tinyasr.h / tinylid.h (built per ABI in CI)
-app/src/test/java/...        unit tests + host native TinyASR integration tests
+app/src/test/java/...        unit tests, offline model setup tests, host native TinyASR integration tests
 app/src/main/assets/benchmark_fa.wav  Persian benchmark clip generated in CI (FLEURS, CC BY 4.0)
+app/src/main/assets/models/  bundled AI model assets staged and SHA-256 checked in CI (not in git)
+scripts/verify_apk.py        APK verification: model assets, hashes, ABIs, version, offline manifest
 ```

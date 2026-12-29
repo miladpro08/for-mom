@@ -1,7 +1,10 @@
 # Notices and third-party components
 
-For Mom combines the following open components and model files. Model files are not part of the
-repository or APK; the app downloads them from their public release locations and verifies them.
+For Mom combines the following open components and model files. The model files are not stored in
+the source repository; the CI workflow stages them from their public release locations (pinned
+commits/URLs), verifies every file by SHA-256 and packages them inside the APK under
+`assets/models/`. The app itself never downloads models: it verifies and unpacks the bundled files
+and has no `INTERNET` permission.
 
 | Component | License / terms | Link |
 |---|---|---|
@@ -12,7 +15,7 @@ repository or APK; the app downloads them from their public release locations an
 | sherpa-onnx v1.13.5 (Silero VAD segmenter and Piper TTS runtime only; Whisper is not used) | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
 | ONNX Runtime 1.27.0 (Android) | MIT | https://github.com/microsoft/onnxruntime |
 | Piper voice `fa_IR-gyro-medium` (int8) + espeak-ng data | Model card: dataset https://github.com/gyroing ; check the dataset/voice terms before redistribution. Piper is MIT. | https://github.com/rhasspy/piper , https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models |
-| eSpeak NG data (inside the Piper voice package) | GPL-3.0 (data/tool) — included only inside the downloaded voice archive, not linked into the app | https://github.com/espeak-ng/espeak-ng |
+| eSpeak NG data (inside the Piper voice package) | GPL-3.0 (data/tool) — included only inside the bundled voice archive in the APK, not linked into the app | https://github.com/espeak-ng/espeak-ng |
 | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | MIT (model card); trained on OPUS OpenSubtitles | https://huggingface.co/omid1989ahmadi/marian-en-fa |
 | Apache Commons Compress 1.26.2 | Apache-2.0 | https://commons.apache.org/proper/commons-compress/ |
 | AndroidX Core, AppCompat, Activity, Lifecycle; Kotlin coroutines | Apache-2.0 | https://developer.android.com/jetpack/androidx |
@@ -32,4 +35,5 @@ built from that pinned commit; no TinyASR code is modified.
 
 Whisper tiny (`tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, `tiny-tokens.txt`, the Whisper
 archive), the Whisper inference wrapper, the Whisper translate-to-English pass and their download
-logic were removed in 1.1.0. Existing Whisper files on the phone are deleted on update.
+logic were removed in 1.1.0. Existing Whisper files on the phone are deleted on update. In 1.1.1 the
+runtime model downloader was removed completely; all models are bundled in the APK.
