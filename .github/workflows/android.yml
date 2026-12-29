@@ -130,7 +130,7 @@ jobs:
           done
           (cd /tmp/tinyasr-upstream-gz && sha256sum -c /tmp/tinyasr-gz.sha256)
           curl -sSL --fail --retry 3 -o "$A/vad/silero_vad.onnx" "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-          curl -sSL --fail --retry 3 -o "$A/tts/vits-piper-fa.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2"
+          python3 scripts/prepare_khadijah_tts.py
           MT="onnx-int8"
           for f in encoder_model_quantized.onnx decoder_model_quantized.onnx decoder_with_past_model_quantized.onnx tokenizer_source.json tokenizer_target.json; do
             curl -sSL --fail --retry 3 -o "$A/mt/$f" "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/main/$MT/$f" \
@@ -241,7 +241,7 @@ jobs:
             - New: Mode A — YouTube link translation. Paste a link, get Persian subtitles and spoken Persian.
             - Captions: Persian captions are used directly; English captions are translated on the phone with the bundled Marian model; other caption languages use YouTube's Persian caption text.
             - Memory: release the large English→Persian translator after captions are translated and before loading TTS, reducing peak model memory.
-            - Voice: unchanged Piper fa_IR-gyro voice (measured male pitch ~109 Hz). A free female Persian voice is not bundled yet; see TEST_REPORT.md.
+            - Voice: Khadijah female Persian-English Matcha TTS with HiFi-GAN vocoder; real-device listening and latency validation are still required.
             - Live mode (Mode B) is unchanged from 1.1.1.
             - The app now requests INTERNET, used only for YouTube link translation. Models are still bundled.
             - Unit tests and APK checks passed in CI; real-device tests are still open.
@@ -259,7 +259,7 @@ jobs:
           body: |
             For Mom v${{ env.VERSION_NAME }} — all AI models are built into the APK. No model downloads.
 
-            - All AI models are packaged inside the APK: TinyASR (English + Persian en-fa INT4 model, tinylid language ID, silero_vad.onnx, tinypar.tpar), Silero VAD for file mode, the Persian Piper voice, and the Marian English→Persian translator.
+            - All AI models are packaged inside the APK: TinyASR (English + Persian en-fa INT4 model, tinylid language ID, silero_vad.onnx, tinypar.tpar), Silero VAD for file mode, the Khadijah female Persian Matcha TTS voice, and the Marian English→Persian translator.
             - First launch verifies the bundled files (SHA-256), unpacks them atomically into private storage, verifies the extracted files and marks setup complete. Later launches reuse the verified local copy.
             - No model downloader, no retry/restart loops, no download screen. Model setup never uses the network. INTERNET is requested only for YouTube link translation.
             - Unchanged: TinyASR-only speech recognition with native JNI, English + Persian recognition, mixed-language live streaming, Silero VAD, Marian translation, Piper Persian TTS, live dubbing, file dubbing, partial + final transcription, audio capture.
