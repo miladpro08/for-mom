@@ -1,3 +1,13 @@
+# For Mom v1.2.1 — validation status
+
+Branch: feature/youtube-persian-dubbing. This change reduces peak memory during YouTube preparation by closing the Marian translator before loading Persian TTS. The change is intended to avoid holding both large models in memory at once; no device-level memory measurement is claimed.
+
+Version: 1.2.1 / versionCode 7.
+
+Validation status: awaiting the GitHub Actions run for this commit. Physical-device testing on the Xiaomi Mi 9T Pro remains outstanding. The bundled Persian voice remains male; female voice replacement is not included in this build.
+
+---
+
 # For Mom v1.2.0 preview — test report
 
 Date: 2026-12-29. Branch `feature/youtube-persian-dubbing`.
