@@ -117,9 +117,25 @@ class FileDubbingActivity : AppCompatActivity() {
             tvFileStatus.text = "Playback stopped."
         }
 
-        if (!ModelCatalog.isReady(ModelManager.modelsDir(this))) {
-            tvFileStatus.text = "Models are not installed. Open For Mom and download the models first."
+        // The models are built into the APK. Unpack (first launch) or reuse the verified local copy.
+        if (ModelManager.isPrepared(applicationContext)) {
+            tvFileStatus.text = "Built-in AI models are ready. Pick a file to dub."
+        } else {
             btnPickFile.isEnabled = false
+            tvFileStatus.text = "Preparing built-in AI models…"
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { ModelManager.prepare(applicationContext) }
+                }
+                if (result.isSuccess) {
+                    btnPickFile.isEnabled = true
+                    tvFileStatus.text = "Built-in AI models are ready. Pick a file to dub."
+                } else {
+                    val msg = result.exceptionOrNull()?.message ?: "unknown error"
+                    tvFileStatus.text = "Could not prepare the built-in AI models: $msg"
+                    btnPickFile.isEnabled = true
+                }
+            }
         }
     }
 

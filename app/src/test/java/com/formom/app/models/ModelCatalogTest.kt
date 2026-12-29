@@ -9,9 +9,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.RandomAccessFile
 
 /**
- * The download step unpacks each gzipped TinyASR file into a temp folder that then
- * becomes the final model folder. These checks make sure the folder checks used on
- * the temp folder look for the files at the right paths and sizes.
+ * The bundled model catalog is the single source of truth for file names, sizes and
+ * SHA-256 checksums that the installer verifies. These checks make sure the folder checks
+ * used on the staging folder and on later launches look for the files at the right paths
+ * and sizes, and that every bundled asset is pinned by a SHA-256.
  */
 class ModelCatalogTest {
     @get:Rule
@@ -24,7 +25,7 @@ class ModelCatalogTest {
 
     private fun writeTinyAsr(dir: java.io.File) {
         for (f in ModelCatalog.TINYASR_FILES) {
-            sparse(java.io.File(dir, f.fileName), f.bytes)
+            sparse(java.io.File(dir, f.assetPath.substringAfterLast('/')), f.bytes)
         }
     }
 
@@ -73,27 +74,48 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun everyModelFileHasAtLeastOneHttpsUrl() {
-        assertTrue(ModelCatalog.TINYASR_FILES.all { it.urls.isNotEmpty() && it.urls.all { u -> u.startsWith("https://") } })
-        assertTrue(ModelCatalog.TINYASR_FILES.all { it.urls.any { u -> u.contains(ModelCatalog.TINYASR_COMMIT) } })
-        assertTrue(ModelCatalog.MT_FILES.all { it.urls.size >= 2 && it.urls.all { u -> u.startsWith("https://") } })
+    fun everyBundledAssetIsPinnedBySizeAndSha256() {
+        val paths = ModelCatalog.bundledAssetPaths()
+        assertEquals("bundled asset list must not contain duplicates", paths.size, paths.toSet().size)
+        assertTrue(paths.all { it.startsWith(ModelCatalog.ASSET_DIR + "/") })
+
+        for (f in ModelCatalog.TINYASR_FILES) {
+            assertTrue(f.relPath, Regex("[0-9a-f]{64}").matches(f.sha256))
+            assertTrue(f.relPath, f.bytes > 0)
+            assertTrue(f.assetPath, f.assetPath.startsWith(ModelCatalog.TINYASR_ASSET_DIR + "/"))
+            assertTrue(f.assetPath, f.assetPath.endsWith("/" + f.assetPath.substringAfterLast('/')))
+            val name = f.assetPath.substringAfterLast('/')
+            assertEquals("$name must be stored in the tinyasr folder", "${ModelCatalog.TINYASR_DIR}/$name", f.relPath)
+        }
+        val tinyNames = ModelCatalog.TINYASR_FILES.map { it.assetPath.substringAfterLast('/') }.toSet()
+        assertEquals(setOf("en-fa.tzf", "silero_vad.onnx", "tinylid.bin", "tinypar.tpar"), tinyNames)
+
+        assertTrue(Regex("[0-9a-f]{64}").matches(ModelCatalog.VAD_FILE.sha256))
+        assertTrue(Regex("[0-9a-f]{64}").matches(ModelCatalog.TTS_ARCHIVE.sha256))
+        assertTrue(Regex("[0-9a-f]{64}").matches(ModelCatalog.TTS_MODEL_SHA256))
+        assertTrue(Regex("[0-9a-f]{64}").matches(ModelCatalog.TTS_TOKENS_SHA256))
+        assertTrue(ModelCatalog.TTS_ARCHIVE.assetPath.endsWith(".tar.bz2"))
+        assertEquals(5, ModelCatalog.MT_FILES.size)
+        for (f in ModelCatalog.MT_FILES) {
+            assertTrue(f.relPath, Regex("[0-9a-f]{64}").matches(f.sha256))
+            assertTrue(f.bytes > 0)
+        }
         assertEquals(
-            ModelCatalog.TINYASR_FILES.sumOf { it.gzBytes },
-            ModelCatalog.TINYASR_MODEL_GZ_BYTES + ModelCatalog.TINYASR_VAD_GZ_BYTES +
-                ModelCatalog.TINYASR_LID_GZ_BYTES + ModelCatalog.TINYASR_PARA_GZ_BYTES
+            ModelCatalog.TINYASR_FILES.sumOf { it.bytes } + ModelCatalog.VAD_BYTES +
+                ModelCatalog.TTS_TAR_BYTES + ModelCatalog.MT_FILES.sumOf { it.bytes },
+            ModelCatalog.BUNDLED_ASSET_BYTES
         )
-        assertTrue(ModelCatalog.TINYASR_GZ_BYTES < ModelCatalog.TINYASR_FILES.sumOf { it.bytes })
+        assertTrue(
+            ModelCatalog.EXTRACTED_BYTES > ModelCatalog.BUNDLED_ASSET_BYTES
+        )
     }
 
     @Test
-    fun tinyAsrChecksumsAreSha256() {
-        for (f in ModelCatalog.TINYASR_FILES) {
-            assertTrue(f.fileName, Regex("[0-9a-f]{64}").matches(f.sha256))
-            assertTrue(f.fileName, f.gzBytes > 0 && f.bytes > f.gzBytes)
-        }
-        val names = ModelCatalog.TINYASR_FILES.map { it.fileName }.toSet()
-        assertTrue(names.contains("en-fa.tzf"))
-        assertTrue(names.contains("silero_vad.onnx"))
-        assertTrue(names.contains("tinylid.bin"))
+    fun bundledFingerprintIsStableSha256() {
+        val a = ModelCatalog.bundledFingerprint()
+        val b = ModelCatalog.bundledFingerprint()
+        assertTrue(Regex("[0-9a-f]{64}").matches(a))
+        assertEquals(a, b)
+        assertTrue(ModelCatalog.TINYASR_COMMIT == "ded454fb883c967cbb970a866170ada4b7f85fc9")
     }
 }
