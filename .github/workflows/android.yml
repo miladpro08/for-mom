@@ -114,7 +114,8 @@ jobs:
       - name: Build TinyASR for Android ABIs
         run: |
           cargo build --release --target aarch64-linux-android --manifest-path third_party/tinyasr/Cargo.toml --features c-api
-          cargo build --release --target armv7-linux-androideabi --manifest-path third_party/tinyasr/Cargo.toml --features c-api
+          # 32-bit ARM: the NDK enables NEON for armeabi-v7a, so the Rust target needs it too.
+          RUSTFLAGS="-C target-feature=+neon" cargo build --release --target armv7-linux-androideabi --manifest-path third_party/tinyasr/Cargo.toml --features c-api
           TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           INC="$TOOLCHAIN/sysroot/usr/include"
           for PAIR in \
