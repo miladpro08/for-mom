@@ -3,15 +3,21 @@ name: Build For Mom APK
 on:
   push:
     branches: [main, feature/youtube-persian-dubbing]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "30 5 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: for-mom-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 env:
   TINYASR_COMMIT: ded454fb883c967cbb970a866170ada4b7f85fc9
-  VERSION_NAME: "1.2.1"
-  VERSION_CODE: "7"
 
 jobs:
   build:
@@ -19,6 +25,22 @@ jobs:
     steps:
       - name: Checkout For Mom
         uses: actions/checkout@v4
+
+      - name: Assign unique build version
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          BASE_VERSION="${BASE_VERSION%%-*}"
+          VERSION_NAME="${BASE_VERSION}-build${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$((100000 + GITHUB_RUN_NUMBER))"
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"${VERSION_NAME}\"/" app/build.gradle.kts
+          {
+            echo "VERSION_NAME=${VERSION_NAME}"
+            echo "VERSION_CODE=${VERSION_CODE}"
+          } >> "$GITHUB_ENV"
+          echo "Building ${VERSION_NAME} (versionCode ${VERSION_CODE})"
 
       - name: Checkout TinyASR (pinned upstream commit)
         uses: actions/checkout@v4
@@ -194,11 +216,16 @@ jobs:
           "$BT/apksigner" verify --verbose "$APK"
           echo "APK size: $(stat -c%s "$APK") bytes ($(du -h "$APK" | cut -f1))"
 
+      - name: Generate APK SHA-256
+        run: sha256sum "for-mom-${VERSION_NAME}.apk" > "for-mom-${VERSION_NAME}.apk.sha256"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: for-mom-apk
-          path: for-mom-${{ env.VERSION_NAME }}.apk
+          path: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
 
       - name: Publish preview prerelease (feature branch, needs device test)
         if: github.ref == 'refs/heads/feature/youtube-persian-dubbing' && github.event_name == 'push'
