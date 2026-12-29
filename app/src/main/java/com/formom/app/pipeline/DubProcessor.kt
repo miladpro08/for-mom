@@ -1,89 +1,94 @@
 package com.formom.app.pipeline
 
-import android.os.SystemClock
 import kotlin.math.sqrt
 
 data class SegmentResult(
     val sourceLang: String,
     val transcript: String,
-    /** English text used as the translation input, or null for Persian source. */
-    val pivotEnglish: String?,
     val persian: String,
     val ttsSamples: FloatArray,
     val ttsSampleRate: Int,
     val audioMs: Long,
     val asrMs: Long,
-    val pivotMs: Long,
     val mtMs: Long,
     val ttsMs: Long
 )
 
 /**
- * One speech segment -> Persian text and Persian speech.
+ * One speech utterance -> Persian text and Persian speech.
  *
- * Language routing:
+ * The speech was recognized by TinyASR (English or Persian):
  *  - Persian: use the transcript directly (no translation).
  *  - English: transcript -> Marian en-fa.
- *  - Any other language Whisper knows: Whisper translate -> English -> Marian en-fa.
  */
 class DubProcessor(private val engines: Engines) {
 
+    /**
+     * File mode / segment mode: a recorded utterance in 16 kHz (or [sampleRate]) mono
+     * audio. TinyASR's language ID picks English or Persian for the segment.
+     */
     fun process(samples: FloatArray, sampleRate: Int = 16000, speed: Float = 1.0f): SegmentResult? {
         if (samples.isEmpty()) return null
         val audioMs = samples.size * 1000L / sampleRate
         if (rms(samples) < MIN_RMS) return null
 
-        var t = SystemClock.elapsedRealtime()
-        val asrResult = engines.asr.run(samples, sampleRate)
-        val asrMs = SystemClock.elapsedRealtime() - t
-        val lang = asrResult.lang.lowercase()
-        val transcript = asrResult.text.trim()
-        if (transcript.isEmpty() || looksLikeHallucination(transcript, lang)) return null
+        val started = System.nanoTime()
+        val asrResult = engines.asr.transcribe(samples, sampleRate)
+        val asrMs = (System.nanoTime() - started) / 1_000_000
+        return finish(asrResult.lang, asrResult.text.trim(), audioMs, asrMs, speed)
+    }
+
+    /** Streaming mode: the text was already recognized by a TinyASR live session. */
+    fun processTranscript(
+        lang: String,
+        transcript: String,
+        audioMs: Long,
+        speed: Float = 1.0f
+    ): SegmentResult? = finish(lang, transcript.trim(), audioMs, 0L, speed)
+
+    private fun finish(
+        rawLang: String,
+        transcript: String,
+        audioMs: Long,
+        asrMs: Long,
+        speed: Float
+    ): SegmentResult? {
+        if (transcript.isEmpty()) return null
+        val lang = normalizeLang(rawLang)
+        if (lang != "fa" && lang != "en") return null
+        if (looksLikeHallucination(transcript, lang)) return null
 
         val persian: String
-        val pivot: String?
-        var pivotMs = 0L
         var mtMs = 0L
-
         if (lang == "fa") {
             persian = transcript
-            pivot = null
         } else {
-            val english: String
-            if (lang == "en" || lang.startsWith("en-")) {
-                english = transcript
-            } else {
-                t = SystemClock.elapsedRealtime()
-                english = engines.translateAsr().run(samples, sampleRate).text.trim()
-                pivotMs = SystemClock.elapsedRealtime() - t
-            }
-            if (english.isEmpty() || looksLikeHallucination(english, lang)) return null
-            pivot = english
-            t = SystemClock.elapsedRealtime()
-            val translated = engines.translator.translate(english).trim()
-            mtMs = SystemClock.elapsedRealtime() - t
+            val t = System.nanoTime()
+            val translated = engines.translator.translate(transcript).trim()
+            mtMs = (System.nanoTime() - t) / 1_000_000
             if (translated.isEmpty()) return null
             persian = translated
         }
 
-        t = SystemClock.elapsedRealtime()
+        val t = System.nanoTime()
         val ttsSamples = engines.tts.synthesize(persian, speed)
-        val ttsMs = SystemClock.elapsedRealtime() - t
+        val ttsMs = (System.nanoTime() - t) / 1_000_000
 
         return SegmentResult(
             sourceLang = lang,
             transcript = transcript,
-            pivotEnglish = pivot,
             persian = persian,
             ttsSamples = ttsSamples,
             ttsSampleRate = engines.tts.sampleRate,
             audioMs = audioMs,
             asrMs = asrMs,
-            pivotMs = pivotMs,
             mtMs = mtMs,
             ttsMs = ttsMs
         )
     }
+
+    private fun normalizeLang(lang: String): String =
+        lang.trim().lowercase().substringBefore('-').substringBefore('_')
 
     private fun rms(samples: FloatArray): Float {
         var sum = 0.0
@@ -94,7 +99,7 @@ class DubProcessor(private val engines: Engines) {
     companion object {
         private const val MIN_RMS = 0.002f
 
-        private val HALLUCINATION_PHRASES = listOf(
+        private val NOISE_PHRASES = listOf(
             "thank you for watching",
             "thanks for watching",
             "please subscribe",
@@ -112,17 +117,16 @@ class DubProcessor(private val engines: Engines) {
         private val ONLY_NOISE_WORDS = setOf("music", "applause", "laughter", "silence", "noise")
 
         /**
-         * Filters Whisper's typical output on silence, music or noise. This is
-         * important for live dubbing because non-speech audio is frequent.
+         * Filters typical ASR output on silence, music or noise. This is important
+         * for live dubbing because non-speech audio is frequent.
          */
         fun looksLikeHallucination(text: String, lang: String): Boolean {
-            if (lang == "nn") return true
             val t = text.trim()
             if (t.count { it.isLetter() } < 2) return true
             if (t.count { it.isLetter() } * 3 < t.length) return true
 
             val lower = t.lowercase()
-            if (HALLUCINATION_PHRASES.any { lower.contains(it) }) return true
+            if (NOISE_PHRASES.any { lower.contains(it) }) return true
             if (ONLY_NOISE_WORDS.contains(lower.filter { it.isLetter() })) return true
 
             val parts = lower.split(Regex("[-\\s]+")).filter { it.isNotEmpty() }

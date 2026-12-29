@@ -1,17 +1,19 @@
 package com.formom.app.pipeline
 
-import android.os.SystemClock
 import android.util.Log
+import com.formom.app.asr.TinyAsrStreamer
 import com.formom.app.audio.AudioPlayer
-import com.formom.app.vad.SpeechSegmenter
 import java.io.Closeable
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Live dubbing session: VAD segmentation -> ASR -> translation -> TTS.
- * Audio capture and TTS playback run on separate threads; the worker thread
- * processes completed speech segments in order.
+ * Live dubbing session: TinyASR streaming transcription -> translation -> TTS.
+ *
+ * Threads:
+ *  - capture thread: [acceptSamples] queues 100 ms audio chunks (bounded, oldest dropped)
+ *  - ASR worker: TinyAsrStreamer turns chunks into utterances (tinylid picks the language)
+ *  - dub worker: DubProcessor translates and synthesizes each utterance, then plays it
  */
 class SessionPipeline(
     private val engines: Engines,
@@ -20,86 +22,118 @@ class SessionPipeline(
 ) : Closeable {
 
     interface Listener {
+        /** Open sentence text from the live session while the speaker talks. */
+        fun onPartial(text: String)
         fun onResult(result: SegmentResult, latencyMs: Long)
         fun onBacklogDropped()
     }
 
+    private data class Utterance(val lang: String, val text: String, val audioMs: Long, val queuedAtMs: Long)
+
     private val processor = DubProcessor(engines)
-    private val segmenter = SpeechSegmenter(engines.vadModel)
-    private val queue = ArrayBlockingQueue<FloatArray>(3)
     private val player = AudioPlayer()
+    private val chunks = ArrayBlockingQueue<FloatArray>(30) // about 3 s of 100 ms chunks
+    private val utterances = ArrayBlockingQueue<Utterance>(2)
 
     @Volatile
     private var running = false
-    private var worker: Thread? = null
+    private var recWorker: Thread? = null
+    private var dubWorker: Thread? = null
+
+    private val streamer = TinyAsrStreamer(
+        asr = engines.asr,
+        lowCpu = engines.streamLowCpu,
+        listener = object : TinyAsrStreamer.Listener {
+            override fun onPartial(text: String) {
+                if (running) listener.onPartial(text)
+            }
+
+            override fun onUtterance(lang: String, text: String, audioMs: Long) {
+                if (!running) return
+                val u = Utterance(lang, text, audioMs, nowMs())
+                if (!utterances.offer(u)) {
+                    utterances.poll()
+                    utterances.offer(u)
+                    listener.onBacklogDropped()
+                }
+            }
+        }
+    )
 
     fun start() {
         if (running) return
         running = true
         player.start(engines.tts.sampleRate)
-        worker = Thread({ workLoop() }, "formom-pipeline").also { it.start() }
+        recWorker = Thread({ recLoop() }, "formom-asr").also { it.start() }
+        dubWorker = Thread({ dubLoop() }, "formom-dub").also { it.start() }
     }
 
-    /** Called on the audio capture thread. */
+    /** Called on the audio capture thread. Never blocks the capture loop. */
     fun acceptSamples(samples: FloatArray) {
-        if (!running) return
-        try {
-            segmenter.accept(samples) { _, segment -> enqueue(segment) }
-        } catch (e: Exception) {
-            Log.w(TAG, "VAD failed", e)
-        }
-    }
-
-    private fun enqueue(segment: FloatArray) {
-        if (queue.remainingCapacity() == 0) {
-            queue.poll()
+        if (!running || samples.isEmpty()) return
+        if (!chunks.offer(samples)) {
+            chunks.poll()
+            chunks.offer(samples)
             listener.onBacklogDropped()
         }
-        queue.offer(segment)
     }
 
-    private fun workLoop() {
+    private fun recLoop() {
         while (running) {
-            val segment = try {
-                queue.poll(200, TimeUnit.MILLISECONDS)
+            val chunk = try {
+                chunks.poll(100, TimeUnit.MILLISECONDS)
             } catch (e: InterruptedException) {
                 break
             } ?: continue
             if (!running) break
-
             try {
-                val start = SystemClock.elapsedRealtime()
-                val result = processor.process(segment, SAMPLE_RATE, speed)
-                val latency = SystemClock.elapsedRealtime() - start
-                if (result != null && running) {
+                streamer.accept(chunk)
+            } catch (e: Exception) {
+                Log.w(TAG, "Streaming ASR failed on one chunk", e)
+            }
+        }
+    }
+
+    private fun dubLoop() {
+        while (running) {
+            val u = try {
+                utterances.poll(100, TimeUnit.MILLISECONDS)
+            } catch (e: InterruptedException) {
+                break
+            } ?: continue
+            if (!running) break
+            try {
+                val result = processor.processTranscript(u.lang, u.text, u.audioMs, speed) ?: continue
+                val latency = (nowMs() - u.queuedAtMs).coerceAtLeast(0)
+                if (running) {
                     listener.onResult(result, latency)
                     if (result.ttsSamples.isNotEmpty()) {
                         player.enqueue(result.ttsSamples, dropOld = true)
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Segment processing failed", e)
+                Log.e(TAG, "Utterance processing failed", e)
             }
         }
     }
 
-    /** Stops the worker and releases native resources. Call after capture has stopped. */
+    /** Stops the workers and releases native resources. Call after capture has stopped. */
     override fun close() {
         running = false
-        worker?.interrupt()
-        val t = worker
-        worker = null
-        if (t != null && t !== Thread.currentThread()) {
-            // Wait for an in-flight segment so native models are never released
-            // while the worker is still inside them.
-            runCatching { t.join(30_000) }
-        }
+        recWorker?.interrupt()
+        dubWorker?.interrupt()
+        val r = recWorker
+        val d = dubWorker
+        recWorker = null
+        dubWorker = null
+        if (r != null && r !== Thread.currentThread()) runCatching { r.join(30_000) }
+        if (d != null && d !== Thread.currentThread()) runCatching { d.join(30_000) }
+        runCatching { streamer.close() }
         player.stop()
-        runCatching { segmenter.close() }
     }
 
     companion object {
         private const val TAG = "SessionPipeline"
-        const val SAMPLE_RATE = 16000
+        private fun nowMs(): Long = System.nanoTime() / 1_000_000
     }
 }

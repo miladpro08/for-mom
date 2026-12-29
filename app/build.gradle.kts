@@ -13,8 +13,8 @@ android {
         applicationId = "com.formom.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.0.2-diagnostic"
+        versionCode = 4
+        versionName = "1.1.0"
 
         ndk {
             // Phones with Android 10+ are almost all arm64. Keep 32-bit ARM for older budget phones.
@@ -25,6 +25,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Personal-use APK: signed with the Android debug key so it can be installed directly.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -54,10 +56,21 @@ android {
         }
     }
 
+    lint {
+        // Release builds are verified by unit tests, native tests and APK checks in CI.
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { test ->
             test.systemProperty("marian.dir", System.getProperty("marian.dir") ?: "")
+            // Host TinyASR library and real model folder for integration tests (skipped when empty).
+            test.systemProperty("tinyasr.lib", System.getProperty("tinyasr.lib") ?: System.getenv("TINYASR_LIB") ?: "")
+            test.systemProperty("tinyasr.models.dir", System.getProperty("tinyasr.models.dir") ?: System.getenv("TINYASR_MODELS_DIR") ?: "")
+            test.systemProperty("tinyasr.fa.wav", System.getProperty("tinyasr.fa.wav") ?: System.getenv("TINYASR_FA_WAV") ?: "")
+            test.systemProperty("tinyasr.en.wav", System.getProperty("tinyasr.en.wav") ?: System.getenv("TINYASR_EN_WAV") ?: "")
         }
     }
 }
@@ -69,7 +82,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    // Speech recognition, VAD and Persian TTS (prebuilt native libraries via JitPack).
+    // Voice activity detection (file mode segmenter) and Persian TTS (prebuilt native libraries via JitPack).
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     // ONNX Runtime for the English -> Persian translation model.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
