@@ -2,7 +2,7 @@ name: Build For Mom APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/youtube-persian-dubbing]
   workflow_dispatch:
 
 permissions:
@@ -10,8 +10,8 @@ permissions:
 
 env:
   TINYASR_COMMIT: ded454fb883c967cbb970a866170ada4b7f85fc9
-  VERSION_NAME: "1.1.1"
-  VERSION_CODE: "5"
+  VERSION_NAME: "1.2.0"
+  VERSION_CODE: "6"
 
 jobs:
   build:
@@ -200,6 +200,25 @@ jobs:
           name: for-mom-apk
           path: for-mom-${{ env.VERSION_NAME }}.apk
 
+      - name: Publish preview prerelease (feature branch, needs device test)
+        if: github.ref == 'refs/heads/feature/youtube-persian-dubbing' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}-preview
+          name: For Mom v${{ env.VERSION_NAME }} preview (needs device test)
+          prerelease: true
+          make_latest: false
+          body: |
+            PREVIEW BUILD for testing on a real phone. Not verified on a device yet.
+
+            - New: Mode A — YouTube link translation. Paste a link, get Persian subtitles and spoken Persian.
+            - Captions: Persian captions are used directly; English captions are translated on the phone with the bundled Marian model; other caption languages use YouTube's Persian caption text.
+            - Voice: unchanged Piper fa_IR-gyro voice (measured male pitch ~109 Hz). A free female Persian voice is not bundled yet; see TEST_REPORT.md.
+            - Live mode (Mode B) is unchanged from 1.1.1.
+            - The app now requests INTERNET, used only for YouTube link translation. Models are still bundled.
+            - Unit tests and APK checks passed in CI; real-device tests are still open.
+          files: for-mom-${{ env.VERSION_NAME }}.apk
+
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
@@ -212,7 +231,7 @@ jobs:
 
             - All AI models are packaged inside the APK: TinyASR (English + Persian en-fa INT4 model, tinylid language ID, silero_vad.onnx, tinypar.tpar), Silero VAD for file mode, the Persian Piper voice, and the Marian English→Persian translator.
             - First launch verifies the bundled files (SHA-256), unpacks them atomically into private storage, verifies the extracted files and marks setup complete. Later launches reuse the verified local copy.
-            - No model downloader, no retry/restart loops, no download screen, no INTERNET permission. Model setup never uses the network.
+            - No model downloader, no retry/restart loops, no download screen. Model setup never uses the network. INTERNET is requested only for YouTube link translation.
             - Unchanged: TinyASR-only speech recognition with native JNI, English + Persian recognition, mixed-language live streaming, Silero VAD, Marian translation, Piper Persian TTS, live dubbing, file dubbing, partial + final transcription, audio capture.
             - APK signed with the Android debug key (personal use).
 
