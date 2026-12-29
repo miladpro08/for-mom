@@ -10,8 +10,8 @@ permissions:
 
 env:
   TINYASR_COMMIT: ded454fb883c967cbb970a866170ada4b7f85fc9
-  VERSION_NAME: "1.2.0"
-  VERSION_CODE: "6"
+  VERSION_NAME: "1.2.1"
+  VERSION_CODE: "7"
 
 jobs:
   build:
@@ -213,6 +213,7 @@ jobs:
 
             - New: Mode A — YouTube link translation. Paste a link, get Persian subtitles and spoken Persian.
             - Captions: Persian captions are used directly; English captions are translated on the phone with the bundled Marian model; other caption languages use YouTube's Persian caption text.
+            - Memory: release the large English→Persian translator after captions are translated and before loading TTS, reducing peak model memory.
             - Voice: unchanged Piper fa_IR-gyro voice (measured male pitch ~109 Hz). A free female Persian voice is not bundled yet; see TEST_REPORT.md.
             - Live mode (Mode B) is unchanged from 1.1.1.
             - The app now requests INTERNET, used only for YouTube link translation. Models are still bundled.
