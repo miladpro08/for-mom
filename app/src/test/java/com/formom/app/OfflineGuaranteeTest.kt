@@ -9,7 +9,12 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/** Automated checks that the app cannot and does not download models from the network. */
+/**
+ * Checks for the current feature set:
+ *  - all AI models stay bundled (the model catalog has no URLs or download code),
+ *  - network code exists only in the YouTube link package and only to read captions,
+ *  - remote network access is blocked in the offline model setup tests.
+ */
 class OfflineGuaranteeTest {
 
     companion object {
@@ -27,14 +32,17 @@ class OfflineGuaranteeTest {
     }
 
     @Test
-    fun androidManifestDoesNotRequestInternet() {
+    fun androidManifestRequestsInternetOnlyForYoutubeMode() {
         val manifest = requireFile("src/main/AndroidManifest.xml").readText()
-        assertFalse("The app must not request the INTERNET permission", manifest.contains("android.permission.INTERNET"))
+        assertTrue(
+            "YouTube link mode needs the INTERNET permission",
+            manifest.contains("android.permission.INTERNET")
+        )
         assertTrue(manifest.contains("RECORD_AUDIO"))
     }
 
     @Test
-    fun mainSourcesContainNoNetworkOrDownloadCode() {
+    fun networkCodeExistsOnlyInYoutubePackage() {
         val forbidden = listOf(
             "HttpURLConnection",
             "openConnection",
@@ -54,12 +62,24 @@ class OfflineGuaranteeTest {
         assertTrue(files.isNotEmpty())
         val hits = ArrayList<String>()
         for (file in files) {
+            if (file.invariantSeparatorsPath.contains("/youtube/")) continue
             val text = file.readText()
             for (pattern in forbidden) {
                 if (text.contains(pattern)) hits.add("${file.name}: $pattern")
             }
         }
-        assertTrue("Main sources still contain network/download code: $hits", hits.isEmpty())
+        assertTrue("Network/download code outside the youtube package: $hits", hits.isEmpty())
+
+        val youtubeFiles = files.filter { it.invariantSeparatorsPath.contains("/youtube/") }
+        assertTrue(youtubeFiles.isNotEmpty())
+        val downloadHits = ArrayList<String>()
+        for (file in youtubeFiles) {
+            val text = file.readText()
+            for (pattern in listOf("DownloadManager", "okhttp", "downloadAny", "/sdcard")) {
+                if (text.contains(pattern)) downloadHits.add("${file.name}: $pattern")
+            }
+        }
+        assertTrue("YouTube code must not download files: $downloadHits", downloadHits.isEmpty())
     }
 
     @Test
