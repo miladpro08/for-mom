@@ -15,6 +15,9 @@ import java.io.File
  *
  * Pipeline: TinyASR (speech → text) → Marian (English → Persian text) →
  * Piper voice (Persian text → speech).
+ *
+ * The models are built into the APK. If the verified local copy is not ready yet,
+ * [load] unpacks it from the bundled assets first (no network is used).
  */
 class Engines private constructor(
     val asr: TinyAsr,
@@ -34,21 +37,25 @@ class Engines private constructor(
         fun recommendedThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
         fun load(context: Context): Engines {
-            val dir = ModelManager.modelsDir(context)
+            val app = context.applicationContext
+            val dir = ModelManager.modelsDir(app)
+            ModelManager.prepare(app)
             if (!ModelCatalog.isReady(dir)) {
-                throw IllegalStateException("AI models are not installed yet. Download them first.")
+                throw IllegalStateException(
+                    "The built-in AI models are not ready. Open For Mom and tap Retry model setup."
+                )
             }
             val asrThreads = recommendedThreads()
-            EngineDiagnostics.stage(context, "TinyASR: loading")
+            EngineDiagnostics.stage(app, "TinyASR: loading")
             val asr = TinyAsr.fromDir(dir, asrThreads)
-            EngineDiagnostics.stage(context, "TinyASR: loaded; Marian translation: loading")
+            EngineDiagnostics.stage(app, "TinyASR: loaded; Marian translation: loading")
             val translator = try {
                 MarianTranslator.load(dir, 2)
             } catch (e: Exception) {
                 asr.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "Marian translation: loaded; Persian TTS: loading")
+            EngineDiagnostics.stage(app, "Marian translation: loaded; Persian TTS: loading")
             val tts = try {
                 PersianTts.load(dir, 2)
             } catch (e: Exception) {
@@ -56,7 +63,7 @@ class Engines private constructor(
                 translator.close()
                 throw e
             }
-            EngineDiagnostics.stage(context, "All engines loaded")
+            EngineDiagnostics.stage(app, "All engines loaded")
             return Engines(
                 asr = asr,
                 translator = translator,

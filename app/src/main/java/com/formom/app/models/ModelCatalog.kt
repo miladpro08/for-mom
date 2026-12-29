@@ -1,11 +1,16 @@
 package com.formom.app.models
 
 import java.io.File
+import java.security.MessageDigest
 
 /**
- * Everything known about the on-device models: where they come from, where they
- * are stored and how large they must be. Sizes, checksums and gzip integrity are
- * checked after download so a broken file is reported instead of failing later.
+ * Everything known about the AI models that are built into the APK.
+ *
+ * The files live in `app/src/main/assets/models/...` (staged and SHA-256 checked by the build
+ * workflow) and are unpacked into the app's private storage on first launch. Every bundled file
+ * is pinned by name, size and SHA-256. The TinyASR files are the exact upstream files (taken
+ * from the upstream .gz archives at the pinned commit and decompressed at build time). After a
+ * file has been verified once, the catalog checks its exact size on later launches.
  */
 object ModelCatalog {
     // TinyASR speech recognition: one INT4 model with English and Persian, from
@@ -21,34 +26,40 @@ object ModelCatalog {
     const val TINYASR_LID = "$TINYASR_DIR/$TINYASR_LID_FILE"
     const val TINYASR_PARA = "$TINYASR_DIR/$TINYASR_PARA_FILE"
     const val TINYASR_MODEL_BYTES = 34_619_127L
-    const val TINYASR_MODEL_GZ_BYTES = 30_111_631L
     const val TINYASR_VAD_BYTES = 2_204_103L
-    const val TINYASR_VAD_GZ_BYTES = 1_936_861L
     const val TINYASR_LID_BYTES = 4_443_098L
-    const val TINYASR_LID_GZ_BYTES = 3_878_012L
     const val TINYASR_PARA_BYTES = 809_036L
-    const val TINYASR_PARA_GZ_BYTES = 714_848L
-    // SHA-256 of the downloaded .gz files (upstream model files, pinned commit).
-    const val TINYASR_MODEL_SHA256 = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411"
-    const val TINYASR_VAD_SHA256 = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
-    const val TINYASR_LID_SHA256 = "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"
-    const val TINYASR_PARA_SHA256 = "e8b35212b43fd673de7fd86ced813fe44a2b126132a52b1c394d227e04917f4c"
+    // SHA-256 of the bundled TinyASR files (exact decompressed upstream files, pinned commit).
+    const val TINYASR_MODEL_SHA256 = "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8"
+    const val TINYASR_VAD_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+    const val TINYASR_LID_SHA256 = "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
+    const val TINYASR_PARA_SHA256 = "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9"
 
-    // Obsolete Whisper storage from For Mom 1.0.x; removed on update.
+    // Obsolete Whisper storage from For Mom 1.0.x; removed during model setup.
     const val LEGACY_WHISPER_DIR = "whisper"
+
+    // Root folder of the bundled model assets inside the APK.
+    const val ASSET_DIR = "models"
 
     // Silero VAD for the segmenter used by file dubbing (sherpa-onnx, v4).
     const val VAD_PATH = "vad/silero_vad.onnx"
     const val VAD_BYTES = 643_854L
+    const val VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 
-    // Persian Piper voice (gyro medium, int8) with espeak-ng data
+    // Persian Piper voice (gyro medium, int8) with espeak-ng data.
     const val TTS_DIR = "tts/vits-piper-fa_IR-gyro-medium-int8"
     const val TTS_MODEL_FILE = "fa_IR-gyro-medium.onnx"
     const val TTS_MODEL = "$TTS_DIR/$TTS_MODEL_FILE"
     const val TTS_TOKENS = "$TTS_DIR/tokens.txt"
     const val TTS_ESPEAK_DIR = "$TTS_DIR/espeak-ng-data"
     const val TTS_TAR_BYTES = 20_964_438L
+    const val TTS_ARCHIVE_SHA256 = "99bd3b912261c1a87a3f7930555622b36174b3e459e6bc153ba5fc743b931d9d"
     const val TTS_MODEL_BYTES = 18_304_614L
+    const val TTS_MODEL_SHA256 = "65125ab9a905395fa0560b991bf8f28101b3eede4e1f9182e63c93b5c275a3c0"
+    const val TTS_TOKENS_SHA256 = "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+    const val TTS_ARCHIVE_PREFIX = "vits-piper-fa_IR-gyro-medium-int8/"
+    // Sum of the 359 files in vits-piper-fa_IR-gyro-medium-int8.tar.bz2 (measured at packaging time).
+    const val TTS_EXTRACTED_BYTES = 36_304_677L
 
     // English -> Persian Marian translation model (int8 ONNX)
     const val MT_DIR = "mt/marian-en-fa"
@@ -62,84 +73,109 @@ object ModelCatalog {
     const val MT_DECODER_WITH_PAST_BYTES = 39_118_564L
     const val MT_TOKENIZER_SOURCE_BYTES = 4_293_790L
     const val MT_TOKENIZER_TARGET_BYTES = 4_293_790L
+    const val MT_ENCODER_SHA256 = "62bc743a3db5b6d0e08e8ae3ad656ad6fa27b3937edec93fd0f723d1dd2681be"
+    const val MT_DECODER_SHA256 = "ad147b8729fcd3bcc144d4c2bea7f73bb71ac406eedc593a978aa40fa9e05fd8"
+    const val MT_DECODER_WITH_PAST_SHA256 = "c6737d83d924b6e808d0129976666e891a4ae6ccbd8473c59a592de404054363"
+    const val MT_TOKENIZER_SOURCE_SHA256 = "962190a69b7436df45b2a3eed0d78eec868a6e0e3e827ff3f4c93fc428730357"
+    const val MT_TOKENIZER_TARGET_SHA256 = "962190a69b7436df45b2a3eed0d78eec868a6e0e3e827ff3f4c93fc428730357"
 
-    private const val URL_TINYASR_RAW =
-        "https://raw.githubusercontent.com/dkaraush/tinyasr/$TINYASR_COMMIT/models"
-    private const val URL_TINYASR_GITHUB =
-        "https://github.com/dkaraush/tinyasr/raw/$TINYASR_COMMIT/models"
-    const val URL_VAD =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-    const val URL_TTS =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2"
-    const val URL_MT_BASE =
-        "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/main/onnx-int8"
-    const val URL_MT_MIRROR_BASE =
-        "https://hf-mirror.com/omid1989ahmadi/marian-en-fa/resolve/main/onnx-int8"
+    const val TINYASR_ASSET_DIR = "$ASSET_DIR/tinyasr"
+    const val VAD_ASSET = "$ASSET_DIR/vad/silero_vad.onnx"
+    const val TTS_ASSET = "$ASSET_DIR/tts/vits-piper-fa.tar.bz2"
+    const val MT_ASSET_DIR = "$ASSET_DIR/mt"
 
-    const val TTS_ARCHIVE_PREFIX = "vits-piper-fa_IR-gyro-medium-int8/"
-
-    /** One plain file to download; [urls] are tried in order (first is the main source). */
-    data class DirectFile(val urls: List<String>, val relPath: String, val bytes: Long)
-
-    /**
-     * One gzipped TinyASR model file. [sha256] and [gzBytes] belong to the downloaded
-     * archive; [bytes] is the size after decompression. The final file is stored at
-     * [fileName] inside the tinyasr folder.
-     */
-    data class GzFile(
-        val urls: List<String>,
-        val fileName: String,
-        val gzBytes: Long,
+    /** One plain file stored in the APK assets and copied to [relPath] under the model root. */
+    data class BundledFile(
+        val assetPath: String,
+        val relPath: String,
         val bytes: Long,
         val sha256: String
-    ) {
-        val gzName: String get() = "$fileName.gz"
-        val relPath: String get() = "$TINYASR_DIR/$fileName"
-    }
+    )
 
-    private fun tinyAsrFile(fileName: String, gzBytes: Long, bytes: Long, sha256: String) = GzFile(
-        urls = listOf("$URL_TINYASR_RAW/$fileName.gz", "$URL_TINYASR_GITHUB/$fileName.gz"),
-        fileName = fileName,
-        gzBytes = gzBytes,
+    private fun tinyAsrFile(
+        fileName: String,
+        bytes: Long,
+        sha256: String
+    ) = BundledFile(
+        assetPath = "$TINYASR_ASSET_DIR/$fileName",
+        relPath = "$TINYASR_DIR/$fileName",
         bytes = bytes,
         sha256 = sha256
     )
 
     val TINYASR_FILES = listOf(
-        tinyAsrFile(TINYASR_MODEL_FILE, TINYASR_MODEL_GZ_BYTES, TINYASR_MODEL_BYTES, TINYASR_MODEL_SHA256),
-        tinyAsrFile(TINYASR_VAD_FILE, TINYASR_VAD_GZ_BYTES, TINYASR_VAD_BYTES, TINYASR_VAD_SHA256),
-        tinyAsrFile(TINYASR_LID_FILE, TINYASR_LID_GZ_BYTES, TINYASR_LID_BYTES, TINYASR_LID_SHA256),
-        tinyAsrFile(TINYASR_PARA_FILE, TINYASR_PARA_GZ_BYTES, TINYASR_PARA_BYTES, TINYASR_PARA_SHA256)
+        tinyAsrFile(TINYASR_MODEL_FILE, TINYASR_MODEL_BYTES, TINYASR_MODEL_SHA256),
+        tinyAsrFile(TINYASR_VAD_FILE, TINYASR_VAD_BYTES, TINYASR_VAD_SHA256),
+        tinyAsrFile(TINYASR_LID_FILE, TINYASR_LID_BYTES, TINYASR_LID_SHA256),
+        tinyAsrFile(TINYASR_PARA_FILE, TINYASR_PARA_BYTES, TINYASR_PARA_SHA256)
     )
 
-    val TINYASR_GZ_BYTES: Long = TINYASR_FILES.sumOf { it.gzBytes }
+    /** The Persian voice is bundled as its original .tar.bz2 archive; [relPath] is its target folder. */
+    val TTS_ARCHIVE = BundledFile(TTS_ASSET, TTS_DIR, TTS_TAR_BYTES, TTS_ARCHIVE_SHA256)
 
-    private fun mtFile(name: String, relPath: String, bytes: Long) =
-        DirectFile(listOf("$URL_MT_BASE/$name", "$URL_MT_MIRROR_BASE/$name"), relPath, bytes)
+    val VAD_FILE = BundledFile(VAD_ASSET, VAD_PATH, VAD_BYTES, VAD_SHA256)
+
+    private fun mtFile(name: String, relPath: String, bytes: Long, sha256: String) =
+        BundledFile("$MT_ASSET_DIR/$name", relPath, bytes, sha256)
 
     val MT_FILES = listOf(
-        mtFile("encoder_model_quantized.onnx", MT_ENCODER, MT_ENCODER_BYTES),
-        mtFile("decoder_model_quantized.onnx", MT_DECODER, MT_DECODER_BYTES),
-        mtFile("decoder_with_past_model_quantized.onnx", MT_DECODER_WITH_PAST, MT_DECODER_WITH_PAST_BYTES),
-        mtFile("tokenizer_source.json", MT_TOKENIZER_SOURCE, MT_TOKENIZER_SOURCE_BYTES),
-        mtFile("tokenizer_target.json", MT_TOKENIZER_TARGET, MT_TOKENIZER_TARGET_BYTES)
+        mtFile("encoder_model_quantized.onnx", MT_ENCODER, MT_ENCODER_BYTES, MT_ENCODER_SHA256),
+        mtFile("decoder_model_quantized.onnx", MT_DECODER, MT_DECODER_BYTES, MT_DECODER_SHA256),
+        mtFile("decoder_with_past_model_quantized.onnx", MT_DECODER_WITH_PAST, MT_DECODER_WITH_PAST_BYTES, MT_DECODER_WITH_PAST_SHA256),
+        mtFile("tokenizer_source.json", MT_TOKENIZER_SOURCE, MT_TOKENIZER_SOURCE_BYTES, MT_TOKENIZER_SOURCE_SHA256),
+        mtFile("tokenizer_target.json", MT_TOKENIZER_TARGET, MT_TOKENIZER_TARGET_BYTES, MT_TOKENIZER_TARGET_SHA256)
     )
 
-    /** Total bytes the app downloads (smaller than the installed size because files are compressed). */
-    val DOWNLOAD_BYTES: Long =
-        TINYASR_GZ_BYTES + TTS_TAR_BYTES + VAD_BYTES + MT_FILES.sumOf { it.bytes }
+    /** Total size of the model files stored in the APK assets (before APK compression). */
+    val BUNDLED_ASSET_BYTES: Long =
+        TINYASR_FILES.sumOf { it.bytes } + VAD_BYTES + TTS_TAR_BYTES + MT_FILES.sumOf { it.bytes }
+
+    /** Total size of the model files after unpacking into the app's private storage. */
+    val EXTRACTED_BYTES: Long =
+        TINYASR_FILES.sumOf { it.bytes } + VAD_BYTES + TTS_EXTRACTED_BYTES + MT_FILES.sumOf { it.bytes }
+
+    /** All asset paths that must be present in the APK. */
+    fun bundledAssetPaths(): List<String> =
+        TINYASR_FILES.map { it.assetPath } + VAD_FILE.assetPath + TTS_ARCHIVE.assetPath + MT_FILES.map { it.assetPath }
+
+    /**
+     * Stable fingerprint of everything that is unpacked: asset names, sizes and checksums.
+     * Stored in the readiness marker so a new app build with different bundled models
+     * unpacks again, while unchanged models are reused.
+     */
+    fun bundledFingerprint(): String {
+        val sb = StringBuilder()
+        sb.append("format=1\n")
+        for (f in TINYASR_FILES) {
+            sb.append("tinyasr|").append(f.assetPath).append('|').append(f.relPath).append('|')
+                .append(f.bytes).append('|').append(f.sha256).append('\n')
+        }
+        sb.append("vad|").append(VAD_FILE.assetPath).append('|').append(VAD_FILE.relPath).append('|')
+            .append(VAD_FILE.bytes).append('|').append(VAD_FILE.sha256).append('\n')
+        sb.append("tts|").append(TTS_ARCHIVE.assetPath).append('|').append(TTS_ARCHIVE.relPath).append('|')
+            .append(TTS_ARCHIVE.bytes).append('|').append(TTS_ARCHIVE.sha256).append('|')
+            .append(TTS_MODEL_BYTES).append('|').append(TTS_MODEL_SHA256).append('|')
+            .append(TTS_TOKENS_SHA256).append('|').append(TTS_EXTRACTED_BYTES).append('\n')
+        for (f in MT_FILES) {
+            sb.append("mt|").append(f.assetPath).append('|').append(f.relPath).append('|')
+                .append(f.bytes).append('|').append(f.sha256).append('\n')
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(sb.toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     fun file(root: File, relPath: String): File = File(root, relPath)
 
-    /** Checks a folder that already holds the final TinyASR files (also used for the temp folder). */
+    /** Checks a folder that already holds the final TinyASR files (also used for the staging folder). */
     fun tinyAsrDirReady(dir: File): Boolean =
-        TINYASR_FILES.all { hasExactSize(File(dir, it.fileName), it.bytes) }
+        TINYASR_FILES.all { hasExactSize(File(dir, it.assetPath.substringAfterLast('/')), it.bytes) }
 
     fun tinyAsrReady(root: File): Boolean = tinyAsrDirReady(File(root, TINYASR_DIR))
 
     fun vadReady(root: File): Boolean = hasExactSize(file(root, VAD_PATH), VAD_BYTES)
 
-    /** Checks a folder that already holds the final Persian voice files (used for the temp folder). */
+    /** Checks a folder that already holds the final Persian voice files (used for the staging folder). */
     fun ttsDirReady(dir: File): Boolean =
         hasExactSize(File(dir, TTS_MODEL_FILE), TTS_MODEL_BYTES) &&
             File(dir, "tokens.txt").length() > 500 &&

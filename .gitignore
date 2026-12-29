@@ -17,3 +17,6 @@ gradlew.bat
 /gradle/
 app/src/main/assets/benchmark_en.wav
 app/src/main/assets/benchmark_fa.wav
+# Model files are staged into assets from pinned sources and verified SHA-256 hashes in CI.
+# They are packaged inside the APK, not stored in the git repository.
+app/src/main/assets/models/

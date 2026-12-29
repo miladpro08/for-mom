@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Model download only. The app works offline after the models are installed. -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- No INTERNET permission: all AI models are built into the APK and no network is used. -->
 
     <!-- Android requires RECORD_AUDIO for internal playback capture.
          The app never records from the microphone. -->

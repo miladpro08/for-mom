@@ -13,8 +13,8 @@ android {
         applicationId = "com.formom.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.1.1"
 
         ndk {
             // Phones with Android 10+ are almost all arm64. Keep 32-bit ARM for older budget phones.
@@ -28,6 +28,12 @@ android {
             // Personal-use APK: signed with the Android debug key so it can be installed directly.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    androidResources {
+        // The bundled Persian voice is a bzip2 archive (.tar.bz2); it is already compressed,
+        // so store it as-is in the APK instead of deflating it again.
+        noCompress += listOf("bz2")
     }
 
     compileOptions {
@@ -65,6 +71,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { test ->
+            // Lets the offline tests install a SecurityManager that blocks network sockets.
+            test.jvmArgs("-Djava.security.manager=allow")
+            test.systemProperty(
+                "bundled.models.dir",
+                System.getProperty("bundled.models.dir") ?: System.getenv("BUNDLED_MODELS_DIR") ?: ""
+            )
             test.systemProperty("marian.dir", System.getProperty("marian.dir") ?: "")
             // Host TinyASR library and real model folder for integration tests (skipped when empty).
             test.systemProperty("tinyasr.lib", System.getProperty("tinyasr.lib") ?: System.getenv("TINYASR_LIB") ?: "")
