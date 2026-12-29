@@ -1,5 +1,6 @@
 package com.formom.app.models
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -8,9 +9,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.RandomAccessFile
 
 /**
- * The download step extracts each archive into a temp folder that then becomes
- * the final model folder. These checks make sure the folder checks used on the
- * temp folder look for the files at the right paths.
+ * The download step unpacks each gzipped TinyASR file into a temp folder that then
+ * becomes the final model folder. These checks make sure the folder checks used on
+ * the temp folder look for the files at the right paths and sizes.
  */
 class ModelCatalogTest {
     @get:Rule
@@ -21,36 +22,39 @@ class ModelCatalogTest {
         RandomAccessFile(file, "rw").use { it.setLength(size) }
     }
 
-    @Test
-    fun whisperFolderIsReadyWithFlatFiles() {
-        val dir = temp.newFolder("whisper-tmp")
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_ENCODER_FILE), ModelCatalog.WHISPER_ENCODER_BYTES)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_DECODER_FILE), ModelCatalog.WHISPER_DECODER_BYTES)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_TOKENS_FILE), ModelCatalog.WHISPER_TOKENS_BYTES)
-
-        assertTrue(ModelCatalog.whisperDirReady(dir))
-        assertFalse(ModelCatalog.whisperReady(temp.root))
+    private fun writeTinyAsr(dir: java.io.File) {
+        for (f in ModelCatalog.TINYASR_FILES) {
+            sparse(java.io.File(dir, f.fileName), f.bytes)
+        }
     }
 
     @Test
-    fun whisperFilesInsideWhisperSubfolderAreReady() {
+    fun tinyAsrFolderIsReadyWithAllFiles() {
+        val dir = temp.newFolder("tinyasr-tmp")
+        writeTinyAsr(dir)
+
+        assertTrue(ModelCatalog.tinyAsrDirReady(dir))
+        assertFalse(ModelCatalog.tinyAsrReady(temp.root))
+    }
+
+    @Test
+    fun tinyAsrFilesInsideSubfolderAreReady() {
         val root = temp.newFolder("root")
-        val dir = java.io.File(root, ModelCatalog.WHISPER_DIR)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_ENCODER_FILE), ModelCatalog.WHISPER_ENCODER_BYTES)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_DECODER_FILE), ModelCatalog.WHISPER_DECODER_BYTES)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_TOKENS_FILE), ModelCatalog.WHISPER_TOKENS_BYTES)
+        val dir = java.io.File(root, ModelCatalog.TINYASR_DIR)
+        writeTinyAsr(dir)
 
-        assertTrue(ModelCatalog.whisperReady(root))
+        assertTrue(ModelCatalog.tinyAsrReady(root))
+        assertFalse(ModelCatalog.isReady(root))
     }
 
     @Test
-    fun whisperWrongSizeIsNotReady() {
-        val dir = temp.newFolder("whisper-bad")
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_ENCODER_FILE), ModelCatalog.WHISPER_ENCODER_BYTES)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_DECODER_FILE), ModelCatalog.WHISPER_DECODER_BYTES - 1)
-        sparse(java.io.File(dir, ModelCatalog.WHISPER_TOKENS_FILE), ModelCatalog.WHISPER_TOKENS_BYTES)
+    fun tinyAsrWrongSizeIsNotReady() {
+        val dir = temp.newFolder("tinyasr-bad")
+        writeTinyAsr(dir)
+        val model = java.io.File(dir, ModelCatalog.TINYASR_MODEL_FILE)
+        RandomAccessFile(model, "rw").use { it.setLength(ModelCatalog.TINYASR_MODEL_BYTES - 1) }
 
-        assertFalse(ModelCatalog.whisperDirReady(dir))
+        assertFalse(ModelCatalog.tinyAsrDirReady(dir))
     }
 
     @Test
@@ -69,10 +73,27 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun everyModelFileHasAtLeastOneUrl() {
-        assertTrue(ModelCatalog.WHISPER_FILES.all { it.urls.isNotEmpty() && it.urls.all { u -> u.startsWith("https://") } })
+    fun everyModelFileHasAtLeastOneHttpsUrl() {
+        assertTrue(ModelCatalog.TINYASR_FILES.all { it.urls.isNotEmpty() && it.urls.all { u -> u.startsWith("https://") } })
+        assertTrue(ModelCatalog.TINYASR_FILES.all { it.urls.any { u -> u.contains(ModelCatalog.TINYASR_COMMIT) } })
         assertTrue(ModelCatalog.MT_FILES.all { it.urls.size >= 2 && it.urls.all { u -> u.startsWith("https://") } })
-        assertTrue(ModelCatalog.WHISPER_FILES.sumOf { it.bytes } ==
-            ModelCatalog.WHISPER_ENCODER_BYTES + ModelCatalog.WHISPER_DECODER_BYTES + ModelCatalog.WHISPER_TOKENS_BYTES)
+        assertEquals(
+            ModelCatalog.TINYASR_FILES.sumOf { it.gzBytes },
+            ModelCatalog.TINYASR_MODEL_GZ_BYTES + ModelCatalog.TINYASR_VAD_GZ_BYTES +
+                ModelCatalog.TINYASR_LID_GZ_BYTES + ModelCatalog.TINYASR_PARA_GZ_BYTES
+        )
+        assertTrue(ModelCatalog.TINYASR_GZ_BYTES < ModelCatalog.TINYASR_FILES.sumOf { it.bytes })
+    }
+
+    @Test
+    fun tinyAsrChecksumsAreSha256() {
+        for (f in ModelCatalog.TINYASR_FILES) {
+            assertTrue(f.fileName, Regex("[0-9a-f]{64}").matches(f.sha256))
+            assertTrue(f.fileName, f.gzBytes > 0 && f.bytes > f.gzBytes)
+        }
+        val names = ModelCatalog.TINYASR_FILES.map { it.fileName }.toSet()
+        assertTrue(names.contains("en-fa.tzf"))
+        assertTrue(names.contains("silero_vad.onnx"))
+        assertTrue(names.contains("tinylid.bin"))
     }
 }
