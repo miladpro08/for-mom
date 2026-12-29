@@ -6,11 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,9 +28,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvModelsStatus: TextView
-    private lateinit var progressModels: ProgressBar
-    private lateinit var tvDownloadDetail: TextView
-    private lateinit var btnDownloadModels: Button
+    private lateinit var btnRetrySetup: Button
     private lateinit var tvPermissions: TextView
     private lateinit var btnPermissions: Button
     private lateinit var btnStartDubbing: Button
@@ -42,7 +38,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private lateinit var btnShare: Button
 
-    private var downloading = false
+    private var modelsReady = false
+    private var modelsInitializing = false
+    private var modelError: String? = null
     private var busy = false
     private var lastShareText = ""
 
@@ -54,9 +52,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         tvModelsStatus = findViewById(R.id.tvModelsStatus)
-        progressModels = findViewById(R.id.progressModels)
-        tvDownloadDetail = findViewById(R.id.tvDownloadDetail)
-        btnDownloadModels = findViewById(R.id.btnDownloadModels)
+        btnRetrySetup = findViewById(R.id.btnRetrySetup)
         tvPermissions = findViewById(R.id.tvPermissions)
         btnPermissions = findViewById(R.id.btnPermissions)
         btnStartDubbing = findViewById(R.id.btnStartDubbing)
@@ -69,14 +65,12 @@ class MainActivity : AppCompatActivity() {
         com.formom.app.pipeline.EngineDiagnostics.last(this)?.let { stage ->
             appendLog("Last engine stage: $stage")
         }
-        // Remove Whisper files left by For Mom 1.0.x (TinyASR is the only recognizer now).
-        kotlinx.coroutines.runBlocking(Dispatchers.IO) { ModelManager.removeObsoleteFiles(applicationContext) }
 
-        btnDownloadModels.setOnClickListener { startDownload() }
+        btnRetrySetup.setOnClickListener { startModelInit() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
         btnStartDubbing.setOnClickListener { startDubbing() }
         btnFileMode.setOnClickListener {
-            if (!downloading && !busy) {
+            if (!busy) {
                 if (!ensureModels()) return@setOnClickListener
                 startActivity(Intent(this, FileDubbingActivity::class.java))
             }
@@ -84,6 +78,10 @@ class MainActivity : AppCompatActivity() {
         btnBenchmark.setOnClickListener { runBenchmark() }
         btnVoiceTest.setOnClickListener { runVoiceTest() }
         btnShare.setOnClickListener { shareText(lastShareText) }
+
+        // First launch: verify and unpack the models that are built into the app.
+        // This runs in the background, needs no internet, and is skipped on later launches.
+        startModelInit()
     }
 
     override fun onResume() {
@@ -100,33 +98,65 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasOverlayPermission(): Boolean = Settings.canDrawOverlays(this)
 
+    private fun startModelInit() {
+        if (modelsInitializing) return
+        modelsInitializing = true
+        modelsReady = false
+        modelError = null
+        updateUi()
+        appendLog("Checking the built-in AI models…")
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    ModelManager.prepare(applicationContext) { stage ->
+                        runOnUiThread {
+                            if (modelsInitializing) tvModelsStatus.text = stage
+                        }
+                    }
+                }
+                modelsReady = true
+                modelError = null
+                appendLog(
+                    if (result.reused) "Built-in AI models are ready (verified local copy reused). No internet is used."
+                    else "Built-in AI models are unpacked and verified. For Mom works offline."
+                )
+            } catch (e: Exception) {
+                val msg = e.message ?: "unknown error"
+                modelError = msg
+                modelsReady = false
+                appendLog("Model setup failed: $msg")
+                Toast.makeText(this@MainActivity, "Model setup failed: $msg", Toast.LENGTH_LONG).show()
+            } finally {
+                modelsInitializing = false
+                updateUi()
+            }
+        }
+    }
+
     private fun ensureModels(): Boolean {
-        if (ModelCatalog.isReady(ModelManager.modelsDir(this))) return true
-        Toast.makeText(this, "Download the AI models first.", Toast.LENGTH_LONG).show()
-        appendLog("Download the AI models first (step 1).")
+        if (modelsReady) return true
+        val msg = when {
+            modelsInitializing -> "The built-in AI models are still being prepared. Please wait."
+            modelError != null -> "The built-in AI models are not ready: $modelError"
+            else -> "The built-in AI models are not ready. Tap Retry model setup."
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        appendLog(msg)
         return false
     }
 
     private fun updateUi() {
-        val status = ModelManager.status(this)
-        if (downloading) {
-            tvModelsStatus.text = "Downloading models… keep this screen open until it finishes."
-            btnDownloadModels.isEnabled = false
-            btnDownloadModels.text = "Downloading…"
-        } else {
-            progressModels.visibility = View.GONE
-            tvDownloadDetail.visibility = View.GONE
-            if (status.ready) {
-                tvModelsStatus.text = "All models are installed. For Mom is ready and works offline."
-                btnDownloadModels.visibility = View.GONE
-            } else {
-                tvModelsStatus.text =
-                    "Models are missing. Download size: ${ModelManager.formatMb(status.missingBytes)}. Wi-Fi is recommended."
-                btnDownloadModels.visibility = View.VISIBLE
-                btnDownloadModels.isEnabled = !busy
-                btnDownloadModels.text = "Download models (${ModelManager.formatMb(status.missingBytes)})"
-            }
+        tvModelsStatus.text = when {
+            modelsInitializing ->
+                "Preparing the built-in AI models… This happens only once and needs no internet."
+            modelsReady ->
+                "Built-in AI models are ready and verified. For Mom works offline."
+            else ->
+                "Could not prepare the built-in AI models: ${modelError ?: "unknown error"}"
         }
+        btnRetrySetup.visibility =
+            if (!modelsInitializing && !modelsReady) View.VISIBLE else View.GONE
+        btnRetrySetup.isEnabled = !modelsInitializing
 
         tvPermissions.text = buildString {
             append("Floating button overlay: ")
@@ -139,16 +169,16 @@ class MainActivity : AppCompatActivity() {
         btnPermissions.visibility =
             if (hasOverlayPermission() && hasRecordPermission() && hasNotificationPermission()) View.GONE else View.VISIBLE
 
-        btnStartDubbing.isEnabled = !downloading && !busy
+        btnStartDubbing.isEnabled = modelsReady && !busy
         btnStartDubbing.text = when {
-            downloading -> "Downloading models…"
+            modelsInitializing -> "Preparing built-in models…"
             busy -> "Working…"
-            !status.ready -> "Download models first"
+            !modelsReady -> "Models need attention"
             else -> "Start internal-audio dubbing"
         }
-        btnFileMode.isEnabled = !downloading
-        btnBenchmark.isEnabled = status.ready && !downloading && !busy
-        btnVoiceTest.isEnabled = status.ready && !downloading && !busy
+        btnFileMode.isEnabled = modelsReady && !busy
+        btnBenchmark.isEnabled = modelsReady && !busy
+        btnVoiceTest.isEnabled = modelsReady && !busy
     }
 
     private fun requestPermissionsAndOverlay() {
@@ -180,7 +210,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startDubbing() {
-        if (downloading || busy) return
+        if (busy) return
         if (!ensureModels()) return
         if (!hasRecordPermission() || !hasNotificationPermission() || !hasOverlayPermission()) {
             appendLog("Grant all permissions first, then tap Start again.")
@@ -190,49 +220,8 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, CaptureConsentActivity::class.java))
     }
 
-    private fun startDownload() {
-        if (downloading || busy) return
-        downloading = true
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        progressModels.visibility = View.VISIBLE
-        progressModels.progress = 0
-        tvDownloadDetail.visibility = View.VISIBLE
-        tvDownloadDetail.text = "Preparing download…"
-        updateUi()
-        appendLog("Downloading models. Keep this screen open.")
-
-        var lastUiUpdate = 0L
-        lifecycleScope.launch {
-            try {
-                ModelManager.install(applicationContext) { done, total, label ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastUiUpdate < 200 && done < total) return@install
-                    lastUiUpdate = now
-                    runOnUiThread {
-                        if (!downloading) return@runOnUiThread
-                        progressModels.visibility = View.VISIBLE
-                        progressModels.progress = ((done.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000)
-                        tvDownloadDetail.visibility = View.VISIBLE
-                        val pct = (done * 100 / total).coerceIn(0, 100)
-                        tvDownloadDetail.text =
-                            "$label · ${ModelManager.formatMb(done)} / ${ModelManager.formatMb(total)} ($pct%)"
-                    }
-                }
-                appendLog("Models installed. For Mom now works fully offline.")
-            } catch (e: Exception) {
-                val msg = e.message ?: "unknown error"
-                appendLog("Download failed: $msg")
-                Toast.makeText(this@MainActivity, "Download failed: $msg", Toast.LENGTH_LONG).show()
-            } finally {
-                downloading = false
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                updateUi()
-            }
-        }
-    }
-
     private fun runBenchmark() {
-        if (busy || downloading) return
+        if (busy) return
         if (!ensureModels()) return
         busy = true
         updateUi()
@@ -264,7 +253,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runVoiceTest() {
-        if (busy || downloading) return
+        if (busy) return
         if (!ensureModels()) return
         busy = true
         updateUi()
@@ -274,6 +263,7 @@ class MainActivity : AppCompatActivity() {
                 var tts: PersianTts? = null
                 var player: AudioPlayer? = null
                 try {
+                    ModelManager.prepare(applicationContext)
                     val loaded = PersianTts.load(ModelManager.modelsDir(applicationContext), 2)
                     tts = loaded
                     val samples = loaded.synthesize("سلام. این یک آزمایش صدای فارسی برای برنامه فور مام است.")
