@@ -11,9 +11,10 @@ It captures **internal playback audio**, never the microphone.
 
 **Download APK:** https://github.com/miladpro08/for-mom/releases/latest
 
-> Status: this build was compiled and its unit tests and components were verified remotely.
-> It has **not yet been run on a physical phone**. The Xiaomi Mi 9T Pro benchmark must be run
-> on the phone with the built-in Benchmark button (see [Benchmark](#benchmark)).
+> Status: v1.1.0 uses **TinyASR as the only speech-recognition engine**. It was compiled and tested
+> with real English and Persian audio through the same native library and Kotlin bridge that the
+> APK contains, on the build machine (x86_64). It has **not yet been run on a physical phone**.
+> See [TEST_REPORT.md](TEST_REPORT.md) for exactly what was and was not tested.
 
 ## What it does
 
@@ -21,60 +22,68 @@ It captures **internal playback audio**, never the microphone.
 other app playback ──► Android playback capture (MediaProjection, internal audio)
         │
         ▼
-  Silero VAD ──► Whisper tiny (multilingual, int8) ──► language routing
-                                                          │
-                     ┌────────────────────────────────────┼─────────────────────┐
-                     ▼                                    ▼                     ▼
-              source = Persian                    source = English      other language
-              use transcript directly             Marian en→fa          Whisper translate → English
-                     │                                    │                     │
-                     └────────────────┬───────────────────┴─────────────────────┘
-                                      ▼
-                            Persian subtitle overlay
-                                      +
-                            Persian Piper voice (offline TTS) → AudioTrack
+  TinyASR live stream (Silero VAD inside TinyASR + tinylid language ID)
+        │  English or Persian
+        ├── Persian ──► use transcript directly
+        └── English ──► Marian en→fa
+                              │
+                              ▼
+                    Persian subtitle overlay
+                              +
+                    Persian Piper voice (offline TTS) → AudioTrack
 ```
 
 The original video keeps playing. The dub is played over it; the app never pauses the source app.
 For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` plus
 `ALLOW_CAPTURE_BY_NONE`), so the dubbed voice never feeds back into the recognizer.
 
+File mode keeps the Silero VAD segmenter: decoded audio is cut into speech segments, and each
+segment is recognized with TinyASR's full-context file transcription.
+
+## Speech recognition: TinyASR only
+
+- Engine: [TinyASR](https://github.com/dkaraush/tinyasr) pinned to commit
+  `ded454fb883c967cbb970a866170ada4b7f85fc9`, built from source in CI for `arm64-v8a` and
+  `armeabi-v7a` (`libtinyasr_jni.so`, C API from `native/tinyasr_jni/tinyasr_jni.c`).
+- Model: `en-fa.tzf` (INT4, one model with **English and Persian**), downloaded at first run.
+- Language choice: `tinylid` spoken language ID (`tinylid.bin`, limited to `en` and `fa`).
+- Live dubbing: streaming session with live partial text (open sentence), commit events and
+  end-of-turn detection; utterance end is also detected by relative silence (1 s) and a 15 s cap.
+- File dubbing: full-context transcription of each VAD segment.
+- Removed in 1.1.0: Whisper models, Whisper inference code, Whisper translate-to-English pass,
+  Whisper downloader and any Whisper files on the phone (deleted on update).
+- Source languages: **English and Persian only**. Other languages are not recognized (there is no
+  Whisper translate pivot any more). Output is always Persian.
+
 ## Requirements and limits
 
-- Android 10 (API 29) or newer, non-rooted. Build contains `arm64-v8a` and `armeabi-v7a`.
+- Android 10 (API 29) or newer, non-rooted. APK contains `arm64-v8a` and `armeabi-v7a`.
 - **Android permits capture, but each app can opt out.** Apps that block playback capture
-  (often DRM video/music apps such as Netflix or Spotify, or apps with `allowAudioPlaybackCapture="false"`)
-  deliver silence. Apps targeting Android 9 or older are also not capturable by this API.
-  For Mom cannot promise support for every app.
+  (often DRM video/music apps such as Netflix or Spotify) deliver silence. Apps targeting Android 9
+  or older are also not capturable by this API.
 - If the captured stream is exact silence for 6 seconds, For Mom shows:
   “No internal audio for 6 s. This app may block playback capture, or playback is paused.”
-- **Language coverage:** Whisper tiny detects/transcribes about 99 languages. Source speech is
-  transcribed with auto language detection. Persian is used directly. English goes through a
-  small English→Persian Marian model. Other languages go through Whisper's translate-to-English
-  step and then the same Marian model. Accuracy is limited by the small on-device models,
-  especially for non-English/non-Persian sources. Only Persian is produced as output.
-- Near real time is best effort. Speech is dubbed in VAD segments (up to 6 s, cut at pauses).
-  If speech comes faster than the phone can process, the oldest waiting segment is dropped to
-  keep the dub close to the video. On Snapdragon 855 expect usable but not instant results;
-  measure with the benchmark.
+- Near real time is best effort. Utterances are translated and dubbed in order; if speech comes
+  faster than the phone can process, the oldest waiting utterance or audio chunk is dropped to keep
+  the dub close to the video. Measure on your phone with the benchmark.
 - Live dubbing output is spoken over the original audio; the original is not muted or replaced.
 - File mode decodes and dubs sequentially before playback, so long files can take a while.
-- The APK is signed with the Android debug key (personal use). Future versions built the same
-  way will install over it.
+- The APK is signed with the Android debug key (personal use).
 
 ## Install and first run
 
 1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download
-   `for-mom-1.0.1.apk` (package `com.formom.app`; version 1.0.1 installs over 1.0.0).
+   `for-mom-1.1.0.apk` (package `com.formom.app`).
 2. Open the file. If Android asks, allow “Install unknown apps” for the browser/file manager.
 3. Open **For Mom**.
-4. **Step 1 – Download models.** Tap *Download models* (about 251–264 MB). Keep this screen
-   open on Wi-Fi until it finishes. The app verifies every file size.
+4. **Step 1 – Download models.** Tap *Download models* (about 184 MB). Keep this screen open on
+   Wi-Fi until it finishes. Every file is checked: SHA-256 on the download and exact size after
+   unpacking. A dropped connection resumes; a damaged file is downloaded again.
 5. **Step 2 – Permissions.** Tap *Grant permissions*:
    - Allow **Notifications** (Android 13+).
    - Allow **Microphone / Audio capture**. Android calls the `RECORD_AUDIO` permission
      “microphone”; For Mom uses it only for internal playback capture and never opens the microphone.
-   - Turn on **Display over other apps** for the For Mom app (needed for the floating button and subtitles).
+   - Turn on **Display over other apps** for the For Mom app (floating button and subtitles).
 6. **Step 3 – Test.** Tap *Test Persian voice* to check the offline Persian voice.
 
 ## Live dubbing
@@ -84,8 +93,8 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
    internal audio**; it does not create a virtual display and does not record the screen.
    Tap **Allow / Start now**.
 3. Wait for “Listening to internal audio…”. A round floating button appears (red ■ = active).
-4. Open the video/audio app and start playback. Persian subtitles appear at the bottom and the
-   Persian voice is spoken. The original keeps playing.
+4. Open the video/audio app and start playback. The open sentence appears in the subtitle bubble
+   while the speaker talks, then the Persian subtitle and spoken Persian dub follow.
 5. Tap the floating **■** button to stop the dub (the button turns green ▶). Tap **▶** to start
    again; Android asks for capture consent again.
 6. To remove the floating button and stop the service completely, tap **Stop** in the For Mom
@@ -96,51 +105,39 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 ## File dubbing
 
 Tap **Dub a file (video or audio)…**, pick a file, and wait while For Mom decodes its audio track,
-detects speech segments, translates and synthesizes the dub. It then plays the original with
-Persian subtitles, original-line captions and scheduled Persian voice. A transcript list is shown
-under the player. For video files the video is shown; for audio files only the original sound plays.
+detects speech segments, recognizes them with TinyASR, translates and synthesizes the dub. It then
+plays the original with Persian subtitles, original-line captions and scheduled Persian voice.
+A transcript list is shown under the player.
 
-## Benchmark (Xiaomi Mi 9T Pro)
+## Benchmark
 
-The **Benchmark models on this phone** button runs the complete chain on a bundled 6.6 s English
-speech clip (1 warm-up + 3 measured runs) and reports:
+The **Benchmark models on this phone** button runs the complete chain on bundled English (6.6 s) and
+Persian (9.5 s) clips (English: 1 warm-up + 3 measured runs) and reports device, Android version,
+ABI, CPU cores, per-run and average milliseconds for TinyASR, Marian translation and Persian TTS,
+end-to-end time and real-time factor, detected language, transcript, Persian text, generated speech
+length and Java heap use. Tap **Share** in the result dialog and send the text back.
 
-- device, Android version, ABI, CPU core count
-- per-run and average milliseconds for Whisper ASR, Whisper translate pass, Marian translation, Persian TTS
-- end-to-end time and real-time factor (end-to-end time ÷ audio length; below 1.00 = faster than real time)
-- detected language, transcript, Persian text and generated speech length
-
-Tap **Share** in the result dialog and send the text back (for example to this chat).
-
-Reference run in the cloud sandbox (x86_64, 2 CPU threads, same model files — **not a phone**):
-ASR 0.62 s, translation 0.47 s, TTS 1.76 s for a 6.62 s clip (end-to-end 2.85 s, RTF ≈ 0.43).
-This is only a correctness/timing sanity check; the Mi 9T Pro numbers are not known yet.
-
-Unit-level sandbox checks that passed:
-
-- Gradle unit tests (16): BPE tokenizer parity with Hugging Face `tokenizers` on the real
-  `tokenizer_source.json` (6 sentences + Persian decode vectors), streaming resampler, hallucination
-  filter, Persian text chunking, model folder checks, model URL lists.
-- Python end-to-end run with the same model files: English WAV → Whisper (`lang=en`, correct
-  transcript) → Marian en-fa → Piper Persian TTS → audio.
-
-Not verified remotely: actual on-device capture from other apps, Android permission/capture dialogs,
-overlay behaviour, audio output quality and MIUI-specific restrictions.
+Sandbox reference (x86_64, 2 threads, **not a phone**) — see [TEST_REPORT.md](TEST_REPORT.md):
+TinyASR English 0.34–0.42 s, Persian 0.36–0.37 s for 6.6 s / 9.5 s clips; end-to-end with
+translation and TTS not measurable on the sandbox because the TTS engine runs only on Android.
 
 ## Models (downloaded on first run)
 
 | Component | Model | Files / size | Source |
 |---|---|---|---|
-| Speech recognition + language ID + translate-to-English | Whisper tiny multilingual, int8 (sherpa-onnx export) | 3 files, 103.6 MB (archive 116.2 MB fallback) | Hugging Face `csukuangfj/sherpa-onnx-whisper-tiny` (main), `hf-mirror.com` and k2-fsa/sherpa-onnx releases (`asr-models`, fallback) |
-| Voice activity detection | Silero VAD | 0.64 MB | k2-fsa/sherpa-onnx releases |
+| Speech recognition + built-in Silero VAD | TinyASR `en-fa.tzf` (English + Persian, INT4) | 34.6 MB (30.1 MB gz) | `dkaraush/tinyasr` at pinned commit `ded454f` (`models/`) |
+| TinyASR Silero VAD | `silero_vad.onnx` (v5/v6) | 2.2 MB (1.9 MB gz) | same |
+| Language ID | `tinylid.bin` | 4.4 MB (3.9 MB gz) | same |
+| Paragraph model | `tinypar.tpar` | 0.8 MB (0.7 MB gz) | same |
+| Voice activity detection (file mode segmenter) | Silero VAD (sherpa-onnx) | 0.64 MB | k2-fsa/sherpa-onnx releases |
 | Persian speech synthesis | Piper `fa_IR-gyro-medium` int8 + espeak-ng data | archive 21.0 MB (model 18.3 MB) | k2-fsa/sherpa-onnx releases (`tts-models`) |
 | English → Persian translation | `omid1989ahmadi/marian-en-fa` int8 ONNX (encoder, decoder, decoder-with-past, tokenizers) | 5 files, 125.8 MB | Hugging Face (main), `hf-mirror.com` |
-| Engine | sherpa-onnx v1.13.5 (JitPack) + ONNX Runtime Android 1.27.0 | in APK | JitPack / Maven Central |
+| Native libraries in APK | TinyASR (built from source in CI), sherpa-onnx v1.13.5, ONNX Runtime Android 1.27.0 | in APK | GitHub / JitPack / Maven Central |
 
-Total download ≈ 251 MB (Whisper direct files 103.6 MB) or up to 264 MB with the Whisper archive
-fallback. Stored under the app's private files directory; the download also needs about 300 MB
-of extra free space. If one source fails, the app tries the next source and resumes a dropped
-connection from the last saved byte. After installation no network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
+Total download ≈ 184 MB. Stored under the app's private files directory. If one source fails, the app
+tries the next source and resumes a dropped connection from the last saved byte. Existing model
+files are never downloaded again. Obsolete Whisper files from 1.0.x are deleted automatically.
+After installation no network is used. See [NOTICE.md](NOTICE.md) for licenses and attribution.
 
 ## Privacy and permissions
 
@@ -159,31 +156,35 @@ connection from the last saved byte. After installation no network is used. See 
 
 ## Build from source
 
-Requirements: JDK 17, Gradle 8.7, Android SDK platform 34 + build-tools 34.0.0.
+Requirements: JDK 17, Gradle 8.7, Android SDK platform 34 + build-tools 34.0.0, Android NDK
+27.0.12077973, Rust stable with targets `aarch64-linux-android` and `armv7-linux-androideabi`.
+
+The GitHub Actions workflow (`.github/workflows/android.yml`) does everything:
+
+1. checks out this repository and TinyASR at pinned commit `ded454fb883c967cbb970a866170ada4b7f85fc9`;
+2. builds `libtinyasr_jni.so` for the host and runs the unit tests with real English and Persian
+   clips through that library;
+3. builds `libtinyasr_jni.so` for `arm64-v8a` and `armeabi-v7a` into `app/src/main/jniLibs`;
+4. builds the release APK, checks the APK archive (TinyASR library present for both ABIs, no
+   Whisper files), uploads it and publishes the GitHub Release.
+
+Local unit tests without native tests:
 
 ```bash
-# The benchmark speech clip is fetched from the Whisper model release:
-mkdir -p app/src/main/assets
-curl -sSL -o /tmp/whisper-tiny.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2
-tar xjf /tmp/whisper-tiny.tar.bz2 -C /tmp sherpa-onnx-whisper-tiny/test_wavs/0.wav
-cp /tmp/sherpa-onnx-whisper-tiny/test_wavs/0.wav app/src/main/assets/benchmark_en.wav
-
 gradle testDebugUnitTest
-gradle assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To also run the real-tokenizer parity test locally, point it at a folder that contains
-`tokenizer_source.json` (from the translation model):
+Local native integration tests (optional):
 
 ```bash
-gradle testDebugUnitTest -Dmarian.dir=/path/to/marian
+cargo build --release --manifest-path third_party/tinyasr/Cargo.toml --features c-api
+JNI_INC="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")/include"
+gcc -shared -fPIC -O2 -I"$JNI_INC" -I"$JNI_INC/linux" -I third_party/tinyasr/include \
+  -o native/libtinyasr_jni-host.so native/tinyasr_jni/tinyasr_jni.c \
+  third_party/tinyasr/target/release/libtinyasr.a -lm -lpthread -ldl
+# models dir must contain tinyasr/{en-fa.tzf,silero_vad.onnx,tinylid.bin}
+gradle testDebugUnitTest -Dtinyasr.lib="$PWD/native/libtinyasr_jni-host.so" -Dtinyasr.models.dir=/path/to/models
 ```
-
-GitHub Actions (`.github/workflows/android.yml`) fetches the benchmark clip, runs the tests,
-builds the APK and publishes it to the `v1.0.1` GitHub release on each push to `main`.
-(The Gradle wrapper JAR and the benchmark WAV are not stored in the repository; CI fetches the
-WAV and installs Gradle 8.7.)
 
 ### Project layout
 
@@ -193,36 +194,22 @@ app/src/main/java/com/formom/app/
   CaptureConsentActivity.kt  Android capture consent, starts DubbingService
   FileDubbingActivity.kt     file picker, decode, prepare, synced playback
   service/DubbingService.kt  foreground service, MediaProjection lifecycle, overlay + pipeline
-  overlay/OverlayController.kt  draggable start/stop bubble and subtitle window
+  overlay/OverlayController.kt  draggable start/stop bubble, partial + final subtitle window
   audio/PlaybackCapture.kt   AudioPlaybackCapture AudioRecord, 16 kHz mono output, silence detection
   audio/AudioPlayer.kt       AudioTrack playback, allowed-capture = none (no feedback)
   audio/AudioFileDecoder.kt  MediaExtractor + MediaCodec → 16 kHz mono
   audio/StreamingResampler.kt, WavUtils.kt
   pipeline/Engines.kt, DubProcessor.kt, SessionPipeline.kt
-  asr/WhisperAsr.kt          sherpa-onnx OfflineRecognizer wrapper
+  asr/TinyAsrNative.kt       JNI declarations
+  asr/TinyAsr.kt             TinyASR wrapper: models, streaming session, file transcription, tinylid
+  asr/TinyAsrStreamer.kt     live streaming: rolling probe + tinylid + session + partials
   mt/MarianTokenizer.kt      SentencePiece-BPE tokenizer in Kotlin
   mt/MarianTranslator.kt     ONNX Runtime greedy decoder with KV cache
-  tts/PersianTts.kt          sherpa-onnx OfflineTts wrapper
-  vad/SpeechSegmenter.kt     Silero VAD wrapper
-  models/ModelCatalog.kt, ModelManager.kt  URLs, sizes, download/verify/extract
-  bench/Benchmark.kt         on-phone benchmark
-app/src/test/java/...        unit tests
-app/src/main/assets/benchmark_en.wav  benchmark speech clip
+  tts/PersianTts.kt          sherpa-onnx OfflineTts wrapper (Piper Persian voice)
+  vad/SpeechSegmenter.kt     Silero VAD wrapper (file mode)
+  models/ModelCatalog.kt, ModelManager.kt  URLs, sizes, SHA-256, download/verify/gunzip
+  bench/Benchmark.kt         on-phone benchmark (English + Persian clips)
+native/tinyasr_jni/tinyasr_jni.c  JNI bridge to tinyasr.h / tinylid.h (built per ABI in CI)
+app/src/test/java/...        unit tests + host native TinyASR integration tests
+app/src/main/assets/benchmark_fa.wav  Persian benchmark clip generated in CI (FLEURS, CC BY 4.0)
 ```
-
-## Device test checklist (for the Mi 9T Pro, Android 11)
-
-1. Install the release APK and finish steps 1–6 above.
-2. Run **Benchmark models on this phone**, then **Share** the result.
-3. Tap **Start internal-audio dubbing**, approve Android's capture dialog, open YouTube (a normal
-   non-DRM video), play it, and check: subtitles appear, Persian voice is audible, original audio
-   keeps playing, dub does not repeat itself (no feedback loop).
-4. Tap the floating ■ button while the video plays: dubbing stops, button turns ▶. Tap ▶ and
-   approve consent again: dubbing resumes.
-5. Try an app that blocks capture (for example Spotify or Netflix). After 6 seconds without audio
-   For Mom must show the “No internal audio…” message. Report which app and what appears.
-6. In For Mom open **Dub a file**, pick a short MP4 or MP3, wait, and check original playback,
-   subtitles and voice.
-7. Report: phone model, Android version, benchmark text, which apps worked, which were blocked,
-   and any crash or wrong subtitle. Logs can be captured with `adb logcat` if a PC is available;
-   otherwise a screenshot of the status text helps.
