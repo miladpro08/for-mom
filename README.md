@@ -1,15 +1,25 @@
 # For Mom
 
-Standalone Android app (package `com.formom.app`, Android 10+) that dubs speech from
-other apps into Persian in near real time, fully offline. All AI models are built into the
-APK; nothing is downloaded at runtime. It captures **internal playback audio**, never the microphone.
+Standalone Android app (package `com.formom.app`, Android 10+) with two modes:
+
+- **Mode A — YouTube link translation:** paste a YouTube link, get Persian subtitles and
+  spoken Persian. This mode uses the internet to read the public video page and captions.
+- **Mode B — Live translation:** dubs speech from other apps (including YouTube) in near
+  real time with Android internal playback capture. This mode is offline.
+
+All AI models are built into the APK; nothing is downloaded at runtime. Live mode captures
+**internal playback audio**, never the microphone.
+
+**Status of 1.2.0 (preview):** YouTube link mode is new and has passed only host unit tests
+and the CI APK build. It has **not been run on a physical phone**. The bundled voice is the
+existing Piper `fa_IR-gyro` voice, which measured as a male voice. See [TEST_REPORT.md](TEST_REPORT.md).
 
 - Live dubbing with a floating start/stop button, Persian subtitle overlay and spoken Persian dub
 - File-dubbing mode for videos and audio files on the phone
 - On-phone benchmark screen (ASR, translation, TTS, end-to-end)
-- No root, no PC, no account, no telemetry, no network permission (no INTERNET permission)
+- No root, no PC, no account, no telemetry. INTERNET is used only for YouTube link translation.
 
-**Download APK:** https://github.com/miladpro08/for-mom/releases/latest
+**Download APK:** https://github.com/miladpro08/for-mom/releases/latest (stable release is still v1.1.1; the 1.2.0 preview is a pre-release that needs phone testing)
 
 > Status: v1.1.1 bundles **TinyASR and every other AI model inside the APK**. It was compiled and
 > tested with real English and Persian audio through the same native library and Kotlin bridge that
@@ -40,6 +50,21 @@ For Mom's own audio is marked not capturable (`allowAudioPlaybackCapture=false` 
 File mode keeps the Silero VAD segmenter: decoded audio is cut into speech segments, and each
 segment is recognized with TinyASR's full-context file transcription.
 
+## Mode A — YouTube link translation (new in 1.2.0 preview)
+
+1. Paste a link (watch, youtu.be, shorts, embed or live) in the large box on the main screen.
+2. Tap the large Persian button **ترجمهٔ فارسی ویدیوی یوتیوب**.
+3. Forge Mom reads the public caption track, makes Persian subtitles and prepares the Persian voice.
+4. Tap play in the embedded player. Persian subtitles and the Persian voice follow the video time.
+   If the video cannot be embedded, use **باز کردن در برنامهٔ یوتیوب** and live mode.
+
+Caption sources:
+- Persian captions: used directly.
+- English captions: translated on the phone with the bundled Marian model.
+- Other caption languages: YouTube's own Persian caption text (`tlang=fa`) is used. This is free
+  and needs no API key, but its quality is YouTube's. It is an unofficial interface.
+- Videos without captions, and speech in other languages without captions, are not supported yet.
+
 ## Speech recognition: TinyASR only
 
 - Engine: [TinyASR](https://github.com/dkaraush/tinyasr) pinned to commit
@@ -68,28 +93,31 @@ segment is recognized with TinyASR's full-context file transcription.
   the dub close to the video. Measure on your phone with the benchmark.
 - Live dubbing output is spoken over the original audio; the original is not muted or replaced.
 - File mode decodes and dubs sequentially before playback, so long files can take a while.
+- YouTube link mode needs the internet and a video with a caption track.
+- The bundled Persian voice is male (measured about 109 Hz). A free female voice is not bundled yet.
 - The APK is signed with the Android debug key (personal use).
 
 ## Install and first run
 
-1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download
-   `for-mom-1.1.1.apk` (package `com.formom.app`).
+1. On the phone, open https://github.com/miladpro08/for-mom/releases/latest and download the APK
+   (package `com.formom.app`). For the 1.2.0 preview, open the pre-release
+   `v1.2.0-preview` instead.
 2. Open the file. If Android asks, allow “Install unknown apps” for the browser/file manager.
 3. Open **For Mom**. On first launch the app checks the AI models inside the APK, verifies their
    SHA-256, unpacks them into private storage and verifies the extracted files (about 195 MB, needs
    no internet and normally takes a few seconds). Later launches reuse the verified local copy.
    If setup fails, For Mom shows the reason and a **Retry model setup** button; it never downloads
    anything.
-4. **Step 2 – Permissions.** Tap *Grant permissions*:
+4. **Step 2 – Permissions.** Tap *Grant permissions* for live mode:
    - Allow **Notifications** (Android 13+).
    - Allow **Microphone / Audio capture**. Android calls the `RECORD_AUDIO` permission
      “microphone”; For Mom uses it only for internal playback capture and never opens the microphone.
    - Turn on **Display over other apps** for the For Mom app (floating button and subtitles).
 5. **Step 3 – Test.** Tap *Test Persian voice* to check the offline Persian voice.
 
-## Live dubbing
+## Live dubbing (Mode B)
 
-1. In For Mom tap **Start internal-audio dubbing**.
+1. In For Mom tap **Live translation (YouTube / other app)**.
 2. Android shows its screen-capture consent dialog. For Mom uses that consent **only to capture
    internal audio**; it does not create a virtual display and does not record the screen.
    Tap **Allow / Start now**.
@@ -139,7 +167,7 @@ All model files are packaged once in `assets/models/` inside the APK (about 189 
 compression; unpacked size about 205 MB). The repository does not store these large binaries: the
 CI workflow stages them from the pinned sources above into `app/src/main/assets/models/`, checks
 the SHA-256 of every file, and then builds the APK. The shipped APK is self-contained and does not
-contact any server.
+download models.
 
 On first launch For Mom checks that each bundled file exists, verifies its SHA-256, copies it to a
 staging folder through temporary files, verifies the extracted files (size and SHA-256), writes a
@@ -151,8 +179,8 @@ See [NOTICE.md](NOTICE.md) for licenses and attribution.
 
 ## Privacy and permissions
 
-For Mom does **not** request the `INTERNET` permission; model setup and all features work without a
-network connection.
+For Mom requests `INTERNET` only for YouTube link translation. Model setup, live mode and file mode
+need no network connection, and no model is ever downloaded.
 
 | Permission | Why |
 |---|---|
@@ -161,6 +189,7 @@ network connection.
 | `POST_NOTIFICATIONS` | Show the ongoing dubbing notification |
 | `SYSTEM_ALERT_WINDOW` | Floating start/stop button and subtitle overlay |
 | `WAKE_LOCK` (declared, not required in code) | Available for future use |
+| `INTERNET` | Read the public YouTube video page and caption track for Mode A only |
 
 - No microphone access, no screen video capture (no `VirtualDisplay`), no analytics, no servers.
 - Captured audio is processed in memory and never stored.
@@ -181,8 +210,9 @@ The GitHub Actions workflow (`.github/workflows/android.yml`) does everything:
    network blocked, real English and Persian TinyASR tests with the bundled model files);
 4. builds `libtinyasr_jni.so` for `arm64-v8a` and `armeabi-v7a` into `app/src/main/jniLibs`;
 5. builds the release APK, checks the APK with `scripts/verify_apk.py` (ZIP integrity, signature,
-   every bundled model asset by SHA-256, native libraries for both ABIs, version metadata, and no
-   `INTERNET` permission), uploads it and publishes the GitHub Release.
+   every bundled model asset by SHA-256, native libraries for both ABIs, version metadata, and
+   permissions), uploads it and publishes a GitHub Release (or a preview prerelease from the
+   `feature/youtube-persian-dubbing` branch).
 
 The bundled asset folder `app/src/main/assets/models/` is generated, not committed; it is listed
 in `.gitignore`. A local build without staged assets will fail the model tests by design.
@@ -212,9 +242,12 @@ python3 scripts/verify_apk.py app/build/outputs/apk/release/app-release.apk --aa
 
 ```
 app/src/main/java/com/formom/app/
-  MainActivity.kt            setup, permissions, local model setup, benchmark, voice test
+  MainActivity.kt            setup, permissions, local model setup, benchmark, voice test, YouTube link box
   CaptureConsentActivity.kt  Android capture consent, starts DubbingService
   FileDubbingActivity.kt     file picker, decode, prepare, synced playback
+  youtube/YouTubeLinkActivity.kt  Mode A: link -> Persian subtitles + Persian voice
+  youtube/YoutubeLogic.kt    link parser, WebVTT parser, track selector, caption cursor, text helpers
+  youtube/YoutubeCaptions.kt HTTPS caption track reader with retries and plain Persian errors
   service/DubbingService.kt  foreground service, MediaProjection lifecycle, overlay + pipeline
   overlay/OverlayController.kt  draggable start/stop bubble, partial + final subtitle window
   audio/PlaybackCapture.kt   AudioPlaybackCapture AudioRecord, 16 kHz mono output, silence detection
@@ -237,5 +270,5 @@ native/tinyasr_jni/tinyasr_jni.c  JNI bridge to tinyasr.h / tinylid.h (built per
 app/src/test/java/...        unit tests, offline model setup tests, host native TinyASR integration tests
 app/src/main/assets/benchmark_fa.wav  Persian benchmark clip generated in CI (FLEURS, CC BY 4.0)
 app/src/main/assets/models/  bundled AI model assets staged and SHA-256 checked in CI (not in git)
-scripts/verify_apk.py        APK verification: model assets, hashes, ABIs, version, offline manifest
+scripts/verify_apk.py        APK verification: model assets, hashes, ABIs, version, permissions
 ```
