@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 (versionCode 7) — YouTube preparation memory optimization
+
+- Caption translation now completes and releases the Marian English→Persian model before the Persian TTS model is loaded. This reduces overlapping model memory use on phones with limited RAM.
+- No change to translation output, caption timing, or the bundled voice.
+- The bundled Persian voice is still Piper fa_IR-gyro (male). A natural female Iranian Persian voice remains a release blocker; no replacement is claimed in this build.
+- Physical-device testing on the Xiaomi Mi 9T Pro is still required.
+
 ## 1.2.0 (versionCode 6) — YouTube link translation (preview)
 
 New:
