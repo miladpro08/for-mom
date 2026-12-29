@@ -55,9 +55,9 @@ Other unit tests (unchanged logic plus updated model catalog):
 |---|---|---|
 | Model download | ~251–264 MB | ~184 MB |
 | English ASR, 6.62 s clip | 0.62 s (single run reported in 1.0.1 README) | 0.22 s (C harness, warm) / 0.34–0.42 s (JVM test incl. first call) |
-| Persian ASR | not verified | 0.36–0.37 s for 9.54 s (file), 0.65 s for 29 s |
+| Persian ASR | not applicable (Whisper tiny transcribed Persian but "Persian support" was not verified on phone) | 0.36–0.37 s for 9.54 s (file), 0.65 s for 29 s |
 | Streaming | none (segment-only) | live partials every few hundred ms; utterance commit ~1.0–1.5 s after speech ends |
-| Model size in RAM | Whisper encoder + decoder + tokens (~104 MB files); RSS not re-measured | TinyASR model 34.6 MB + tinylid 4.4 MB + VAD 2.2 MB; measured peak RSS of the C test harness (models + tinylid + 9.5 s transcription): 93 MB (not a phone) |
+| Model size in RAM | Whisper encoder + decoder + tokens (~104 MB files, >~200 MB RSS with runtime) | TinyASR model 34.6 MB + tinylid 4.4 MB + VAD 2.2 MB; measured peak RSS of the C test harness (models + tinylid + 9.5 s transcription): 93 MB (not a phone; Whisper RSS was not re-measured) |
 | Translation pivot for other languages | Whisper translate pass | removed (English and Persian only) |
 
 The 1.0.1 numbers came from a different build of the same sandbox class, not a controlled
@@ -66,6 +66,32 @@ side-by-side benchmark; treat them as approximate.
 ## Known limitations
 
 - Only English and Persian source speech is supported now. Other languages are ignored.
-- Persian name spelling can vary slightly (observed "کانیگاس" vs reference "کانیتاس").
+- Persian number/name spelling can vary slightly (observed "کانیگاس" vs reference "کانیتاس").
 - Live utterance end uses TinyASR end-of-turn events, relative silence (1 s), and a 15 s cap.
   The on-phone benchmark should be run to check real-time behaviour on the target phone.
+
+## CI build and published APK (GitHub Actions run 52552922425)
+
+The workflow `.github/workflows/android.yml` ran on commit `5acc32bf3ee4626d4c521c878bfd689067cdce99`
+and every step passed:
+
+- TinyASR built from the pinned upstream commit for the host (x86_64) and for Android
+  `arm64-v8a` and `armeabi-v7a` (NDK 27.0.12077973, NEON enabled for 32-bit ARM).
+- Unit tests passed in CI with the freshly built host library, real TinyASR models and
+  real English + Persian speech clips (the same 26 tests listed above).
+- Release APK built, verified and published as GitHub Release `v1.1.0`.
+
+Published file: `for-mom-1.1.0.apk`
+
+- Size: 114,650,316 bytes (about 109 MiB)
+- SHA-256: `80870f43dd0f8787f0de0cb47139c12dbd1788d02b2b8ed772879e80f089fb0b`
+- Download: https://github.com/miladpro08/for-mom/releases/download/v1.1.0/for-mom-1.1.0.apk
+- Package `com.formom.app`, versionCode 4, versionName 1.1.0, minSdk 29
+- Native code: `arm64-v8a`, `armeabi-v7a`; both contain `libtinyasr_jni.so`
+  (1,945,648 and 1,409,032 bytes)
+- `apksigner verify`: signed (APK Signature Scheme v2), 1 signer (debug key)
+- ZIP integrity check passes (585 entries); no file name contains "whisper"
+
+The APK was downloaded again from the public release URL and checked with `aapt`,
+`apksigner`, `unzip` and Python `zipfile` before writing this section.
+Still not done: installing and running this APK on a physical Android phone.
