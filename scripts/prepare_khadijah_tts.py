@@ -108,12 +108,20 @@ def main() -> None:
 
     verify_path = ROOT / "scripts/verify_apk.py"
     verify = verify_path.read_text(encoding="utf-8")
-    pattern = rf'    "assets/models/tts/[^"]+": \\(\\d+, "[0-9a-fA-F]+|pending"\\),'
-    new = f'    "assets/models/tts/{ARCHIVE_NAME}": ({archive.stat().st_size}, "{sha(archive)}"),'
-    updated, count = re.subn(pattern, lambda _: new, verify, count=1)
-    if count != 1:
-        raise RuntimeError("Could not locate exactly one TTS asset entry in APK verifier")
-    verify_path.write_text(updated, encoding="utf-8")
+    lines = verify.splitlines()
+    matches = [
+        i for i, line in enumerate(lines)
+        if line.lstrip().startswith('"assets/models/tts/')
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected exactly one TTS asset entry in APK verifier; found {len(matches)}"
+        )
+    lines[matches[0]] = (
+        f'    "assets/models/tts/{ARCHIVE_NAME}": '
+        f'({archive.stat().st_size}, "{sha(archive)}"),'
+    )
+    verify_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Prepared {archive} ({archive.stat().st_size} bytes)")
     print(f"Model SHA-256: {MODEL_SHA}")
     print(f"Vocoder SHA-256: {VOCODER_SHA}")
