@@ -16,3 +16,4 @@ gradlew
 gradlew.bat
 /gradle/
 app/src/main/assets/benchmark_en.wav
+app/src/main/assets/benchmark_fa.wav
