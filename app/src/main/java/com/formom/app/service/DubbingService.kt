@@ -172,6 +172,13 @@ class DubbingService : Service() {
         val session = SessionPipeline(
             loaded,
             object : SessionPipeline.Listener {
+                override fun onPartial(text: String) {
+                    handler.post {
+                        if (gen != generation || state != State.ACTIVE) return@post
+                        overlay.showPartial(text)
+                    }
+                }
+
                 override fun onResult(result: SegmentResult, latencyMs: Long) {
                     handler.post {
                         if (gen != generation || state != State.ACTIVE) return@post

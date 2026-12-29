@@ -88,8 +88,27 @@ class OverlayController(
         }
     }
 
+    /** Shows the open sentence (partial live transcript) while the speaker is still talking. */
+    fun showPartial(original: String) {
+        handler.post {
+            val win = subtitleWindow ?: return@post
+            hideRunnable?.let { handler.removeCallbacks(it) }
+            statusView?.visibility = View.GONE
+            persianView?.visibility = View.GONE
+            val text = original.trim()
+            if (text.isEmpty()) {
+                originalView?.visibility = View.GONE
+                return@post
+            }
+            originalView?.text = "… $text"
+            originalView?.visibility = View.VISIBLE
+            win.visibility = View.VISIBLE
+            scheduleHide(2_500)
+        }
+    }
+
     /** Shows an English status or warning message in the subtitle bubble. */
-    fun showMessage(message: String, autoHideMs: Long = 6_000) {
+    fun showMessage(message: String, autoHideMs: Long = 5_000) {
         handler.post {
             val win = subtitleWindow ?: return@post
             hideRunnable?.let { handler.removeCallbacks(it) }

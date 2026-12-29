@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
         com.formom.app.pipeline.EngineDiagnostics.last(this)?.let { stage ->
             appendLog("Last engine stage: $stage")
         }
+        // Remove Whisper files left by For Mom 1.0.x (TinyASR is the only recognizer now).
+        kotlinx.coroutines.runBlocking(Dispatchers.IO) { ModelManager.removeObsoleteFiles(applicationContext) }
 
         btnDownloadModels.setOnClickListener { startDownload() }
         btnPermissions.setOnClickListener { requestPermissionsAndOverlay() }
@@ -235,7 +237,7 @@ class MainActivity : AppCompatActivity() {
         busy = true
         updateUi()
         com.formom.app.pipeline.EngineDiagnostics.stage(this, "Benchmark starting")
-        appendLog("Running benchmark (ASR → translation → Persian voice)… keep the screen on.")
+        appendLog("Running benchmark (TinyASR → translation → Persian voice)… keep the screen on.")
         lifecycleScope.launch {
             val report = try {
                 withContext(Dispatchers.IO) {
