@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: "30 5 * * *"
+    - cron: "30 5 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -245,7 +245,9 @@ jobs:
             - Live mode (Mode B) is unchanged from 1.1.1.
             - The app now requests INTERNET, used only for YouTube link translation. Models are still bundled.
             - Unit tests and APK checks passed in CI; real-device tests are still open.
-          files: for-mom-${{ env.VERSION_NAME }}.apk
+          files: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -264,4 +266,6 @@ jobs:
             - APK signed with the Android debug key (personal use).
 
             TinyASR: https://github.com/dkaraush/tinyasr (pinned commit ded454fb883c967cbb970a866170ada4b7f85fc9). See NOTICE.md and TEST_REPORT.md in the source repository.
-          files: for-mom-${{ env.VERSION_NAME }}.apk
+          files: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
