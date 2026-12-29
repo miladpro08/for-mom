@@ -8,12 +8,23 @@ on:
 permissions:
   contents: write
 
+env:
+  TINYASR_COMMIT: ded454fb883c967cbb970a866170ada4b7f85fc9
+  VERSION_NAME: "1.1.0"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout For Mom
         uses: actions/checkout@v4
+
+      - name: Checkout TinyASR (pinned upstream commit)
+        uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          ref: ded454fb883c967cbb970a866170ada4b7f85fc9
+          path: third_party/tinyasr
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -26,6 +37,11 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Set up Rust (host + Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+
       - name: Install Android SDK packages
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -36,31 +52,123 @@ jobs:
             if [ -n "$c" ] && [ -x "$c" ]; then SDKMGR="$c"; break; fi
           done
           echo "sdkmanager: $SDKMGR"
-          if [ -n "$SDKMGR" ]; then
-            yes | "$SDKMGR" --licenses > /dev/null || true
-            "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" || true
-          fi
-          ls "$SDK/platforms" "$SDK/build-tools" || true
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
+          echo "NDK_HOME=$SDK/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          ls "$SDK/platforms" "$SDK/build-tools" "$SDK/ndk"
 
-      - name: Fetch benchmark speech clip
+      - name: Build TinyASR for host unit tests
+        run: |
+          cargo build --release --manifest-path third_party/tinyasr/Cargo.toml --features c-api
+          JNI_INC="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")/include"
+          gcc -shared -fPIC -O2 \
+            -I"$JNI_INC" -I"$JNI_INC/linux" -I third_party/tinyasr/include \
+            -o native/libtinyasr_jni-host.so native/tinyasr_jni/tinyasr_jni.c \
+            third_party/tinyasr/target/release/libtinyasr.a -lm -lpthread -ldl
+          ls -la native/libtinyasr_jni-host.so
+
+      - name: Fetch benchmark clip, Persian clip and TinyASR models for tests
         run: |
           mkdir -p app/src/main/assets
-          curl -sSL --retry 3 -o /tmp/whisper-tiny.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2
-          tar xjf /tmp/whisper-tiny.tar.bz2 -C /tmp sherpa-onnx-whisper-tiny/test_wavs/0.wav
+          curl -sSL --retry 3 -o /tmp/en-clip.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2
+          tar xjf /tmp/en-clip.tar.bz2 -C /tmp sherpa-onnx-whisper-tiny/test_wavs/0.wav
           cp /tmp/sherpa-onnx-whisper-tiny/test_wavs/0.wav app/src/main/assets/benchmark_en.wav
+          # Persian benchmark clip: FLEURS fa_ir dev sample 10049006222377318397, converted to 16 kHz mono PCM16 WAV.
+          curl -sSL --retry 3 -o /tmp/fleurs-dev.tar.gz "https://huggingface.co/datasets/google/fleurs/resolve/main/data/fa_ir/audio/dev.tar.gz"
+          tar xzf /tmp/fleurs-dev.tar.gz -C /tmp dev/10049006222377318397.wav
+          python3 - <<'PY'
+          import struct, array
+          b = open('/tmp/dev/10049006222377318397.wav', 'rb').read()
+          pos = 12
+          data = None
+          while pos + 8 <= len(b):
+              cid = b[pos:pos+4]
+              sz = struct.unpack('<I', b[pos+4:pos+8])[0]
+              if cid == b'data':
+                  data = b[pos+8:pos+8+sz]
+              pos += 8 + sz + (sz & 1)
+          a = array.array('f')
+          a.frombytes(data)
+          n = min(len(a), 152640)
+          pcm = array.array('h', [max(-32768, min(32767, int(round(v * 32768)))) for v in a[:n]])
+          raw = pcm.tobytes()
+          hdr = b'RIFF' + struct.pack('<I', 36 + len(raw)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 16000, 32000, 2, 16) + b'data' + struct.pack('<I', len(raw))
+          open('app/src/main/assets/benchmark_fa.wav', 'wb').write(hdr + raw)
+          PY
+          rm -f /tmp/fleurs-dev.tar.gz
+          mkdir -p /tmp/tinyasr-models /tmp/tinyasr-dl
+          BASE="https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_COMMIT}/models"
+          for f in en-fa.tzf silero_vad.onnx tinylid.bin; do
+            curl -sSL --retry 3 -o "/tmp/tinyasr-dl/$f.gz" "$BASE/$f.gz"
+            gzip -dc "/tmp/tinyasr-dl/$f.gz" > "/tmp/tinyasr-models/$f"
+          done
+          echo "TINYASR_MODELS_DIR=/tmp/tinyasr-models" >> "$GITHUB_ENV"
+          ls -la /tmp/tinyasr-models
 
-      - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
+      - name: Unit tests (host native TinyASR with real English and Persian audio)
+        run: |
+          gradle --no-daemon --console=plain testDebugUnitTest \
+            -Dtinyasr.lib="$GITHUB_WORKSPACE/native/libtinyasr_jni-host.so" \
+            -Dtinyasr.models.dir="$TINYASR_MODELS_DIR"
 
-      - name: Build installable APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build TinyASR for Android ABIs
+        run: |
+          cargo build --release --target aarch64-linux-android --manifest-path third_party/tinyasr/Cargo.toml --features c-api
+          cargo build --release --target armv7-linux-androideabi --manifest-path third_party/tinyasr/Cargo.toml --features c-api
+          TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          INC="$TOOLCHAIN/sysroot/usr/include"
+          for PAIR in \
+            "arm64-v8a:aarch64-linux-android29-clang:aarch64-linux-android" \
+            "armeabi-v7a:armv7a-linux-androideabi29-clang:armv7-linux-androideabi"; do
+            ABI="${PAIR%%:*}"
+            REST="${PAIR#*:}"
+            CC="${REST%%:*}"
+            TARGET="${REST#*:}"
+            mkdir -p "app/src/main/jniLibs/$ABI"
+            "$TOOLCHAIN/bin/$CC" -shared -fPIC -O2 \
+              -I"$INC" -I third_party/tinyasr/include \
+              -o "app/src/main/jniLibs/$ABI/libtinyasr_jni.so" native/tinyasr_jni/tinyasr_jni.c \
+              "third_party/tinyasr/target/$TARGET/release/libtinyasr.a" -lm -ldl
+            "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded "app/src/main/jniLibs/$ABI/libtinyasr_jni.so" || true
+            echo "$ABI: $(ls -l "app/src/main/jniLibs/$ABI/libtinyasr_jni.so")"
+            "$TOOLCHAIN/bin/llvm-readelf" -h "app/src/main/jniLibs/$ABI/libtinyasr_jni.so" | grep Machine
+          done
 
-      - name: Prepare APK file
-        run: cp app/build/outputs/apk/debug/app-debug.apk for-mom-1.0.2-diagnostic.apk
+      - name: Build release APK
+        run: gradle --no-daemon --console=plain assembleRelease
+
+      - name: Prepare APK and verify archive
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "for-mom-${VERSION_NAME}.apk"
+          echo "APK size: $(du -h "for-mom-${VERSION_NAME}.apk" | cut -f1)"
+          unzip -l "for-mom-${VERSION_NAME}.apk" | grep -E "lib/.*/(libtinyasr_jni|libsherpa|libonnxruntime|libonnxsherpaX)\.so"
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -l "for-mom-${VERSION_NAME}.apk" "lib/$ABI/libtinyasr_jni.so" | grep -q libtinyasr_jni.so || { echo "missing $ABI TinyASR library"; exit 1; }
+          done
+          if unzip -l "for-mom-${VERSION_NAME}.apk" | grep -iq whisper; then echo "unexpected Whisper file in APK"; exit 1; fi
+          echo "APK archive verified"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: for-mom-diagnostic
-          path: for-mom-1.0.2-diagnostic.apk
+          name: for-mom-apk
+          path: for-mom-${{ env.VERSION_NAME }}.apk
 
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: For Mom v${{ env.VERSION_NAME }}
+          make_latest: true
+          body: |
+            For Mom v${{ env.VERSION_NAME }} — TinyASR is now the only speech-recognition engine.
+
+            - Speech recognition: TinyASR (INT4, one model with English and Persian) with tinylid language ID and live streaming transcription.
+            - Removed: Whisper models, Whisper inference code, Whisper translate pass, and old Whisper storage (removed on update).
+            - Kept: Silero VAD (file mode), Marian English→Persian translation, Persian Piper voice, audio capture, overlay, permissions, file dubbing, benchmark.
+            - Models download is smaller than v1.0.1 (about 183 MB) and verified with SHA-256 + gzip CRC.
+            - APK signed with the Android debug key (personal use).
+
+            TinyASR: https://github.com/dkaraush/tinyasr (pinned commit ded454fb883c967cbb970a866170ada4b7f85fc9). See NOTICE.md and TEST_REPORT.md in the source repository.
+          files: for-mom-${{ env.VERSION_NAME }}.apk
