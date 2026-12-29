@@ -61,7 +61,6 @@ class YouTubeLinkActivity : AppCompatActivity() {
     private var lastPlayerSeconds = 0.0
 
     private var tts: PersianTts? = null
-    private var translator: MarianTranslator? = null
     private var voicePlayer: AudioPlayer? = null
     private val dubExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "youtube-fa-dub") }
     private val clearRequested = AtomicBoolean(false)
@@ -208,27 +207,24 @@ class YouTubeLinkActivity : AppCompatActivity() {
 
                     ModelManager.prepare(applicationContext)
                     val dir = ModelManager.modelsDir(applicationContext)
-                    val voice = PersianTts.load(dir, 2)
-                    val mt = if (selection.mode == TranslationMode.LOCAL_EN) {
-                        try {
-                            MarianTranslator.load(dir, 2)
-                        } catch (e: Exception) {
-                            runCatching { voice.close() }
-                            throw e
-                        }
-                    } else {
-                        null
-                    }
+                    // Translation and speech synthesis are sequential in this screen. Do not keep
+                    // the large Marian model resident while loading the Persian TTS model.
+                    var mt: MarianTranslator? = null
                     try {
+                        if (selection.mode == TranslationMode.LOCAL_EN) {
+                            mt = MarianTranslator.load(dir, 2)
+                        }
                         val translated = translateCues(rawCues, selection, mt) { done ->
                             publish {
                                 progress.progress = done
                                 status.text = getString(R.string.youtube_translating, done, rawCues.size)
                             }
                         }
-                        TranslatedJob(translated, voice, mt, selection)
+                        mt?.close()
+                        mt = null
+                        val voice = PersianTts.load(dir, 2)
+                        TranslatedJob(translated, voice, selection)
                     } catch (e: Exception) {
-                        runCatching { voice.close() }
                         runCatching { mt?.close() }
                         throw e
                     }
@@ -251,7 +247,6 @@ class YouTubeLinkActivity : AppCompatActivity() {
     private data class TranslatedJob(
         val cues: List<CaptionCue>,
         val voice: PersianTts,
-        val mt: MarianTranslator?,
         val selection: CaptionSelection
     )
 
@@ -290,13 +285,11 @@ class YouTubeLinkActivity : AppCompatActivity() {
     private fun onTranslated(job: TranslatedJob) {
         if (isFinishing) {
             runCatching { job.voice.close() }
-            runCatching { job.mt?.close() }
             return
         }
         cues = job.cues
         cursor = CaptionCursor(cues)
         tts = job.voice
-        translator = job.mt
         voicePlayer = AudioPlayer()
         progress.visibility = View.GONE
         btnOpenYouTube.visibility = View.VISIBLE
@@ -385,19 +378,16 @@ class YouTubeLinkActivity : AppCompatActivity() {
         clearRequested.set(false)
         val oldPlayer = voicePlayer
         val oldVoice = tts
-        val oldTranslator = translator
         voicePlayer = null
         tts = null
-        translator = null
         cursor = null
         cues = emptyList()
         lastPlayerSeconds = 0.0
         runCatching { oldPlayer?.stop() }
-        if (oldVoice != null || oldTranslator != null) {
+        if (oldVoice != null) {
             dubExecutor.execute {
                 runCatching { oldPlayer?.stop() }
-                runCatching { oldVoice?.close() }
-                runCatching { oldTranslator?.close() }
+                runCatching { oldVoice.close() }
             }
         }
         tvPersian.text = ""
