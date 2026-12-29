@@ -13,11 +13,18 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 
 /**
  * Downloads, extracts and validates all models. After [install] succeeds the app
  * needs no network at all.
+ *
+ * TinyASR models are downloaded as .gz files, checked against their SHA-256 and
+ * decompressed on the phone. Existing final files are kept, so a second run
+ * downloads nothing. A dropped connection resumes from a .part file. Whisper
+ * files left by For Mom 1.0.x are removed.
  */
 object ModelManager {
     private const val TAG = "ModelManager"
@@ -37,7 +44,7 @@ object ModelManager {
     fun status(context: Context): Status {
         val root = modelsDir(context)
         val parts = listOf(
-            Part("whisper", "Whisper tiny speech recognition", ModelCatalog.WHISPER_TAR_BYTES, ModelCatalog.whisperReady(root)),
+            Part("tinyasr", "TinyASR speech recognition (English + Persian)", ModelCatalog.TINYASR_GZ_BYTES, ModelCatalog.tinyAsrReady(root)),
             Part("vad", "Voice activity detection", ModelCatalog.VAD_BYTES, ModelCatalog.vadReady(root)),
             Part("tts", "Persian voice", ModelCatalog.TTS_TAR_BYTES, ModelCatalog.ttsReady(root)),
             Part("mt", "English → Persian translation", ModelCatalog.MT_FILES.sumOf { it.bytes }, ModelCatalog.mtReady(root))
@@ -50,6 +57,27 @@ object ModelManager {
     fun formatMb(bytes: Long): String = String.format(Locale.US, "%.0f MB", bytes / (1024.0 * 1024.0))
 
     /**
+     * Removes Whisper model files and archives left by For Mom 1.0.x. Safe to call
+     * at any time; the TinyASR models are not touched.
+     */
+    fun removeObsoleteFiles(context: Context) {
+        val root = modelsDir(context)
+        val obsolete = listOf(
+            File(root, ModelCatalog.LEGACY_WHISPER_DIR),
+            File(root, ".tmp-whisper"),
+            File(root, ".tmp-whisper.gz"),
+            File(context.cacheDir, "whisper-tiny.tar.bz2"),
+            File(context.cacheDir, "whisper-tiny.tar.bz2.part")
+        )
+        for (f in obsolete) {
+            if (f.exists()) {
+                if (!f.deleteRecursively()) Log.w(TAG, "Could not delete obsolete ${f.absolutePath}")
+                else Log.i(TAG, "Removed obsolete Whisper data: ${f.absolutePath}")
+            }
+        }
+    }
+
+    /**
      * Installs every missing part. [onProgress] is called on the IO dispatcher.
      * Throws [IOException] with a user-readable message on network or disk errors.
      */
@@ -59,6 +87,7 @@ object ModelManager {
     ) = withContext(Dispatchers.IO) {
         val root = modelsDir(context)
         root.mkdirs()
+        removeObsoleteFiles(context)
         val st = status(context)
         if (st.ready) {
             onProgress(st.totalBytes, st.totalBytes, "All models are installed.")
@@ -77,58 +106,37 @@ object ModelManager {
         val total = st.totalBytes
         fun progress(done: Long, label: String) = onProgress((completed + done).coerceAtMost(total), total, label)
 
-        // 1. Whisper tiny: direct files from Hugging Face first, GitHub archive as fallback
-        if (!ModelCatalog.whisperReady(root)) {
-            deleteIfExists(File(root, ModelCatalog.WHISPER_DIR))
-            val tmp = File(root, ".tmp-whisper")
+        // 1. TinyASR: recognizer model, Silero VAD, language ID, paragraph model
+        if (!ModelCatalog.tinyAsrReady(root)) {
+            val tmp = File(root, ".tmp-tinyasr")
             deleteIfExists(tmp)
-            var directOk = false
-            try {
-                var whisperDone = 0L
-                for (f in ModelCatalog.WHISPER_FILES) {
-                    val dest = ModelCatalog.file(tmp, f.relPath)
-                    downloadAny(f.urls, dest, f.bytes) { partDone ->
-                        val shown = (whisperDone + partDone).coerceAtMost(ModelCatalog.WHISPER_TAR_BYTES)
-                        progress(shown, "Whisper speech model — downloading ${percent(shown, ModelCatalog.WHISPER_TAR_BYTES)}")
-                    }
-                    whisperDone += f.bytes
-                }
-                if (ModelCatalog.whisperDirReady(tmp)) {
-                    replaceDir(tmp, File(root, ModelCatalog.WHISPER_DIR))
-                    directOk = true
-                } else {
-                    Log.w(TAG, "Whisper direct download was incomplete; trying the archive")
-                    deleteIfExists(tmp)
-                }
-            } catch (e: IOException) {
-                Log.w(TAG, "Whisper direct download failed (${e.message}); trying the archive")
-                deleteIfExists(tmp)
-            }
-            if (!directOk) {
-                val tar = File(context.cacheDir, "whisper-tiny.tar.bz2")
-                try {
-                    downloadAny(listOf(ModelCatalog.URL_WHISPER), tar, ModelCatalog.WHISPER_TAR_BYTES) { done ->
-                        progress(done, "Whisper speech model — downloading ${percent(done, ModelCatalog.WHISPER_TAR_BYTES)}")
-                    }
-                    progress(ModelCatalog.WHISPER_TAR_BYTES, "Whisper speech model — extracting…")
-                    val wanted = mapOf(
-                        "sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx" to ModelCatalog.WHISPER_ENCODER_FILE,
-                        "sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx" to ModelCatalog.WHISPER_DECODER_FILE,
-                        "sherpa-onnx-whisper-tiny/tiny-tokens.txt" to ModelCatalog.WHISPER_TOKENS_FILE
+            var tinyDone = 0L
+            for (f in ModelCatalog.TINYASR_FILES) {
+                val dest = File(tmp, f.fileName)
+                downloadGzVerified(context, f) { partDone ->
+                    val shown = (tinyDone + partDone).coerceAtMost(ModelCatalog.TINYASR_GZ_BYTES)
+                    progress(
+                        shown,
+                        "TinyASR model — downloading ${percent(shown, ModelCatalog.TINYASR_GZ_BYTES)}"
                     )
-                    extractTarBz2(tar, tmp) { name -> wanted[name] }
-                    if (!ModelCatalog.whisperDirReady(tmp)) throw IOException("The Whisper model archive was not valid. Please try the download again.")
-                    replaceDir(tmp, File(root, ModelCatalog.WHISPER_DIR))
-                } finally {
-                    tar.delete()
                 }
+                progress(
+                    (tinyDone + f.gzBytes).coerceAtMost(ModelCatalog.TINYASR_GZ_BYTES),
+                    "TinyASR — unpacking ${f.fileName}…"
+                )
+                gunzipVerified(File(context.cacheDir, f.gzName), dest, f.bytes)
+                tinyDone += f.gzBytes
             }
-            deleteIfExists(tmp)
+            if (!ModelCatalog.tinyAsrDirReady(tmp)) {
+                deleteIfExists(tmp)
+                throw IOException("The TinyASR model files are incomplete. Please try again.")
+            }
+            replaceDir(tmp, File(root, ModelCatalog.TINYASR_DIR))
         }
-        completed += ModelCatalog.WHISPER_TAR_BYTES
-        onProgress(completed, total, "Whisper ready")
+        completed += ModelCatalog.TINYASR_GZ_BYTES
+        onProgress(completed, total, "TinyASR ready")
 
-        // 2. Silero VAD
+        // 2. Silero VAD (sherpa-onnx) for the file-dubbing segmenter
         if (!ModelCatalog.vadReady(root)) {
             val dest = ModelCatalog.file(root, ModelCatalog.VAD_PATH)
             deleteIfExists(dest)
@@ -190,6 +198,83 @@ object ModelManager {
         Log.i(TAG, "All models installed in ${root.absolutePath}")
     }
 
+    /**
+     * Downloads one gzipped TinyASR file, verifies its SHA-256, then decompresses it
+     * into [dest] and checks the uncompressed size. A damaged download is deleted and
+     * tried once more; the decompressed file only appears after every check passes.
+     */
+    private fun downloadGzVerified(
+        context: Context,
+        f: ModelCatalog.GzFile,
+        onPartBytes: (Long) -> Unit
+    ) {
+        val gz = File(context.cacheDir, f.gzName)
+        val part = File(gz.parentFile, gz.name + ".part")
+        var lastError: IOException? = null
+        for (attempt in 1..2) {
+            try {
+                downloadAny(f.urls, gz, f.gzBytes) { done -> onPartBytes(done.coerceAtMost(f.gzBytes)) }
+                val digest = sha256(gz)
+                if (digest.equals(f.sha256, ignoreCase = true)) {
+                    onPartBytes(f.gzBytes)
+                    return
+                }
+                Log.w(TAG, "Checksum mismatch for ${f.fileName} (attempt $attempt): $digest")
+                deleteIfExists(gz)
+                deleteIfExists(part)
+                lastError = IOException("The ${f.fileName} download was damaged (checksum mismatch). Please try again.")
+            } catch (e: IOException) {
+                lastError = e
+                deleteIfExists(gz)
+                deleteIfExists(part)
+                if (attempt < 2) sleepBeforeRetry(attempt + 1) else throw e
+            }
+        }
+        throw lastError ?: IOException("Download failed for ${f.fileName}. Please try again.")
+    }
+
+    /** Decompresses [gz] to [dest]. The gzip CRC is checked by [GZIPInputStream]. */
+    private fun gunzipVerified(gz: File, dest: File, expectedBytes: Long) {
+        dest.parentFile?.mkdirs()
+        var total = 0L
+        try {
+            GZIPInputStream(FileInputStream(gz), 64 * 1024).use { input ->
+                FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > expectedBytes) throw IOException("Unpacked file is larger than expected.")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            deleteIfExists(dest)
+            deleteIfExists(gz)
+            throw IOException("Could not unpack the model file ${dest.name}: ${e.message}")
+        }
+        gz.delete()
+        if (total != expectedBytes) {
+            deleteIfExists(dest)
+            throw IOException("The unpacked model file ${dest.name} is incomplete. Please try again.")
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(1024 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun percent(done: Long, total: Long): String {
         if (total <= 0) return ""
         val p = (done * 100 / total).coerceIn(0, 100)
@@ -212,7 +297,7 @@ object ModelManager {
         conn.readTimeout = 60_000
         // Redirects are followed by hand so 308 (used by mirrors) works on every Android version.
         conn.instanceFollowRedirects = false
-        conn.setRequestProperty("User-Agent", "for-mom/1.0 (Android)")
+        conn.setRequestProperty("User-Agent", "for-mom/1.1 (Android)")
         if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=$rangeStart-")
         return conn
     }

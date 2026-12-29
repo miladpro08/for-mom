@@ -4,24 +4,40 @@ import java.io.File
 
 /**
  * Everything known about the on-device models: where they come from, where they
- * are stored and how large they must be. Sizes are checked after download so a
- * broken file is reported instead of failing later inside native code.
+ * are stored and how large they must be. Sizes, checksums and gzip integrity are
+ * checked after download so a broken file is reported instead of failing later.
  */
 object ModelCatalog {
-    // Whisper tiny multilingual (sherpa-onnx export, int8)
-    const val WHISPER_DIR = "whisper"
-    const val WHISPER_ENCODER_FILE = "tiny-encoder.int8.onnx"
-    const val WHISPER_DECODER_FILE = "tiny-decoder.int8.onnx"
-    const val WHISPER_TOKENS_FILE = "tiny-tokens.txt"
-    const val WHISPER_ENCODER = "$WHISPER_DIR/$WHISPER_ENCODER_FILE"
-    const val WHISPER_DECODER = "$WHISPER_DIR/$WHISPER_DECODER_FILE"
-    const val WHISPER_TOKENS = "$WHISPER_DIR/$WHISPER_TOKENS_FILE"
-    const val WHISPER_TAR_BYTES = 116_204_861L
-    const val WHISPER_ENCODER_BYTES = 12_937_772L
-    const val WHISPER_DECODER_BYTES = 89_855_401L
-    const val WHISPER_TOKENS_BYTES = 816_730L
+    // TinyASR speech recognition: one INT4 model with English and Persian, from
+    // upstream dkaraush/tinyasr pinned to the tested commit below.
+    const val TINYASR_COMMIT = "ded454fb883c967cbb970a866170ada4b7f85fc9"
+    const val TINYASR_DIR = "tinyasr"
+    const val TINYASR_MODEL_FILE = "en-fa.tzf"
+    const val TINYASR_VAD_FILE = "silero_vad.onnx"
+    const val TINYASR_LID_FILE = "tinylid.bin"
+    const val TINYASR_PARA_FILE = "tinypar.tpar"
+    const val TINYASR_MODEL = "$TINYASR_DIR/$TINYASR_MODEL_FILE"
+    const val TINYASR_VAD = "$TINYASR_DIR/$TINYASR_VAD_FILE"
+    const val TINYASR_LID = "$TINYASR_DIR/$TINYASR_LID_FILE"
+    const val TINYASR_PARA = "$TINYASR_DIR/$TINYASR_PARA_FILE"
+    const val TINYASR_MODEL_BYTES = 34_619_127L
+    const val TINYASR_MODEL_GZ_BYTES = 30_111_631L
+    const val TINYASR_VAD_BYTES = 2_204_103L
+    const val TINYASR_VAD_GZ_BYTES = 1_936_861L
+    const val TINYASR_LID_BYTES = 4_443_098L
+    const val TINYASR_LID_GZ_BYTES = 3_878_012L
+    const val TINYASR_PARA_BYTES = 809_036L
+    const val TINYASR_PARA_GZ_BYTES = 714_848L
+    // SHA-256 of the downloaded .gz files (upstream model files, pinned commit).
+    const val TINYASR_MODEL_SHA256 = "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411"
+    const val TINYASR_VAD_SHA256 = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+    const val TINYASR_LID_SHA256 = "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"
+    const val TINYASR_PARA_SHA256 = "e8b35212b43fd673de7fd86ced813fe44a2b126132a52b1c394d227e04917f4c"
 
-    // Silero VAD
+    // Obsolete Whisper storage from For Mom 1.0.x; removed on update.
+    const val LEGACY_WHISPER_DIR = "whisper"
+
+    // Silero VAD for the segmenter used by file dubbing (sherpa-onnx, v4).
     const val VAD_PATH = "vad/silero_vad.onnx"
     const val VAD_BYTES = 643_854L
 
@@ -47,14 +63,10 @@ object ModelCatalog {
     const val MT_TOKENIZER_SOURCE_BYTES = 4_293_790L
     const val MT_TOKENIZER_TARGET_BYTES = 4_293_790L
 
-    // Whisper tiny: direct files from Hugging Face (first choice) with hf-mirror
-    // and the GitHub release archive (second choice in ModelManager).
-    const val URL_WHISPER_HF =
-        "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main"
-    const val URL_WHISPER_HF_MIRROR =
-        "https://hf-mirror.com/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main"
-    const val URL_WHISPER =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2"
+    private const val URL_TINYASR_RAW =
+        "https://raw.githubusercontent.com/dkaraush/tinyasr/$TINYASR_COMMIT/models"
+    private const val URL_TINYASR_GITHUB =
+        "https://github.com/dkaraush/tinyasr/raw/$TINYASR_COMMIT/models"
     const val URL_VAD =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
     const val URL_TTS =
@@ -66,27 +78,41 @@ object ModelCatalog {
 
     const val TTS_ARCHIVE_PREFIX = "vits-piper-fa_IR-gyro-medium-int8/"
 
-    /** One file to download; [urls] are tried in order (first is the main source). */
+    /** One plain file to download; [urls] are tried in order (first is the main source). */
     data class DirectFile(val urls: List<String>, val relPath: String, val bytes: Long)
 
-    /** Three Whisper files with paths relative to the whisper folder. */
-    val WHISPER_FILES = listOf(
-        DirectFile(
-            listOf("$URL_WHISPER_HF/$WHISPER_ENCODER_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_ENCODER_FILE"),
-            WHISPER_ENCODER_FILE,
-            WHISPER_ENCODER_BYTES
-        ),
-        DirectFile(
-            listOf("$URL_WHISPER_HF/$WHISPER_DECODER_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_DECODER_FILE"),
-            WHISPER_DECODER_FILE,
-            WHISPER_DECODER_BYTES
-        ),
-        DirectFile(
-            listOf("$URL_WHISPER_HF/$WHISPER_TOKENS_FILE", "$URL_WHISPER_HF_MIRROR/$WHISPER_TOKENS_FILE"),
-            WHISPER_TOKENS_FILE,
-            WHISPER_TOKENS_BYTES
-        )
+    /**
+     * One gzipped TinyASR model file. [sha256] and [gzBytes] belong to the downloaded
+     * archive; [bytes] is the size after decompression. The final file is stored at
+     * [fileName] inside the tinyasr folder.
+     */
+    data class GzFile(
+        val urls: List<String>,
+        val fileName: String,
+        val gzBytes: Long,
+        val bytes: Long,
+        val sha256: String
+    ) {
+        val gzName: String get() = "$fileName.gz"
+        val relPath: String get() = "$TINYASR_DIR/$fileName"
+    }
+
+    private fun tinyAsrFile(fileName: String, gzBytes: Long, bytes: Long, sha256: String) = GzFile(
+        urls = listOf("$URL_TINYASR_RAW/$fileName.gz", "$URL_TINYASR_GITHUB/$fileName.gz"),
+        fileName = fileName,
+        gzBytes = gzBytes,
+        bytes = bytes,
+        sha256 = sha256
     )
+
+    val TINYASR_FILES = listOf(
+        tinyAsrFile(TINYASR_MODEL_FILE, TINYASR_MODEL_GZ_BYTES, TINYASR_MODEL_BYTES, TINYASR_MODEL_SHA256),
+        tinyAsrFile(TINYASR_VAD_FILE, TINYASR_VAD_GZ_BYTES, TINYASR_VAD_BYTES, TINYASR_VAD_SHA256),
+        tinyAsrFile(TINYASR_LID_FILE, TINYASR_LID_GZ_BYTES, TINYASR_LID_BYTES, TINYASR_LID_SHA256),
+        tinyAsrFile(TINYASR_PARA_FILE, TINYASR_PARA_GZ_BYTES, TINYASR_PARA_BYTES, TINYASR_PARA_SHA256)
+    )
+
+    val TINYASR_GZ_BYTES: Long = TINYASR_FILES.sumOf { it.gzBytes }
 
     private fun mtFile(name: String, relPath: String, bytes: Long) =
         DirectFile(listOf("$URL_MT_BASE/$name", "$URL_MT_MIRROR_BASE/$name"), relPath, bytes)
@@ -99,19 +125,17 @@ object ModelCatalog {
         mtFile("tokenizer_target.json", MT_TOKENIZER_TARGET, MT_TOKENIZER_TARGET_BYTES)
     )
 
-    /** Total bytes the app downloads (smaller than the installed size because archives are compressed). */
+    /** Total bytes the app downloads (smaller than the installed size because files are compressed). */
     val DOWNLOAD_BYTES: Long =
-        WHISPER_TAR_BYTES + TTS_TAR_BYTES + VAD_BYTES + MT_FILES.sumOf { it.bytes }
+        TINYASR_GZ_BYTES + TTS_TAR_BYTES + VAD_BYTES + MT_FILES.sumOf { it.bytes }
 
     fun file(root: File, relPath: String): File = File(root, relPath)
 
-    /** Checks a folder that already holds the final Whisper files (used for the temp folder). */
-    fun whisperDirReady(dir: File): Boolean =
-        hasExactSize(File(dir, WHISPER_ENCODER_FILE), WHISPER_ENCODER_BYTES) &&
-            hasExactSize(File(dir, WHISPER_DECODER_FILE), WHISPER_DECODER_BYTES) &&
-            hasExactSize(File(dir, WHISPER_TOKENS_FILE), WHISPER_TOKENS_BYTES)
+    /** Checks a folder that already holds the final TinyASR files (also used for the temp folder). */
+    fun tinyAsrDirReady(dir: File): Boolean =
+        TINYASR_FILES.all { hasExactSize(File(dir, it.fileName), it.bytes) }
 
-    fun whisperReady(root: File): Boolean = whisperDirReady(File(root, WHISPER_DIR))
+    fun tinyAsrReady(root: File): Boolean = tinyAsrDirReady(File(root, TINYASR_DIR))
 
     fun vadReady(root: File): Boolean = hasExactSize(file(root, VAD_PATH), VAD_BYTES)
 
@@ -126,7 +150,7 @@ object ModelCatalog {
     fun mtReady(root: File): Boolean = MT_FILES.all { hasExactSize(file(root, it.relPath), it.bytes) }
 
     fun isReady(root: File): Boolean =
-        whisperReady(root) && vadReady(root) && ttsReady(root) && mtReady(root)
+        tinyAsrReady(root) && vadReady(root) && ttsReady(root) && mtReady(root)
 
     private fun hasExactSize(f: File, bytes: Long): Boolean = f.isFile && f.length() == bytes
 }
