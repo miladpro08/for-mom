@@ -26,6 +26,54 @@
             android:layout_marginBottom="16dp"
             android:text="Offline Persian dubbing for internal audio. Android 10+." />
 
+        <!-- YouTube link translation (Mode A) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_card"
+            android:layoutDirection="rtl"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/CardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ترجمهٔ فارسی ویدیوی یوتیوب" />
+
+            <TextView
+                style="@style/MutedText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="لینک ویدیوی یوتیوب را بگذارید. برنامه متن ویدیو را به فارسی ترجمه می‌کند و با صدای فارسی می‌خواند." />
+
+            <EditText
+                android:id="@+id/etMainYoutubeUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="https://youtu.be/..."
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:minHeight="56dp"
+                android:padding="14dp"
+                android:background="@drawable/bg_button_secondary"
+                android:textColor="@color/text"
+                android:textColorHint="@color/muted"
+                android:textDirection="ltr"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnMainTranslate"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="10dp"
+                android:minHeight="64dp"
+                android:text="ترجمهٔ فارسی ویدیوی یوتیوب"
+                android:textSize="20sp" />
+        </LinearLayout>
+
         <!-- Models -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -114,13 +162,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Start dubbing, then play a video or audio in another app. Android shows a capture consent dialog. Tap the floating button to stop or start. The original audio keeps playing." />
+                android:text="Live translation (Mode B): tap this button, then open YouTube and play a video. Android shows a capture consent dialog. Tap the floating button to stop or start. The original audio keeps playing." />
 
             <Button
                 android:id="@+id/btnStartDubbing"
                 style="@style/PrimaryButton"
                 android:layout_marginTop="12dp"
-                android:text="Start internal-audio dubbing" />
+                android:minHeight="64dp"
+                android:text="Live translation (YouTube / other app)"
+                android:textSize="19sp" />
 
             <Button
                 android:id="@+id/btnFileMode"
