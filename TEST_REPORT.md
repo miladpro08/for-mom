@@ -7,7 +7,7 @@ Other bundled models: Silero VAD (`vad/silero_vad.onnx`), Piper Persian voice (`
 
 ## What changed in 1.1.1
 
-- All AI model files are packaged inside the APK under `assets/models/` (175 MiB of assets
+- All AI model files are packaged inside the APK under `assets/models/` (about 175 MiB of assets
   before APK compression, 204,687,476 bytes after unpacking). The model files appear once in the
   APK, not once per CPU architecture; native libraries stay ABI-specific.
 - The runtime model downloader was removed: no HTTP code, no retries, no restart loops, no
@@ -36,7 +36,7 @@ available in this environment). See "Not tested on a device" below.
 
 Gradle `testDebugUnitTest` with `-Dtinyasr.lib=... -Dtinyasr.models.dir=<models unpacked from the bundled assets> -Dbundled.models.dir=app/src/main/assets/models`:
 
-**35 tests ran, 35 passed, 0 failed, 1 skipped.** The one skipped test is the optional Marian
+**35 tests total: 34 passed, 0 failed, 1 skipped.** The one skipped test is the optional Marian
 SentencePiece reference-tokenizer comparison, which needs `-Dmarian.dir` (set only when the
 translation model is provided for that check); it is unrelated to model packaging.
 
@@ -129,4 +129,50 @@ for both ABIs and `verify_apk.py` must pass before publishing.
 
 ## CI build and published APK
 
-_Pending CI run for v1.1.1. This section is updated after the workflow finishes._
+Workflow: `.github/workflows/android.yml` ("Build For Mom APK"), run
+[52578866817](https://github.com/miladpro08/for-mom/actions/runs/52578866817), commit
+`8ee46c1355a69cd3273c7f6f5560c48847210c25`. All workflow steps succeeded: model staging with
+SHA-256 checks, host TinyASR build, unit tests, ARM64 + ARM32 TinyASR builds, release APK build,
+APK verification, artifact upload and release publication.
+
+- **CI unit tests:** `testDebugUnitTest` ran with the CI-built host `libtinyasr_jni-host.so`, the
+  TinyASR model files copied from the staged bundled assets, and the full asset directory:
+  BUILD SUCCESSFUL. The CI log does not print per-test counts; the identical suite run locally
+  gave 34 passed, 0 failed, 1 skipped (see above).
+- **Android native libraries built in CI:** `libtinyasr_jni.so` arm64-v8a 1,945,648 bytes,
+  armeabi-v7a 1,409,032 bytes. The APK contains only these two ABIs.
+- **Release:** [For Mom v1.1.1](https://github.com/miladpro08/for-mom/releases/tag/v1.1.1)
+  published 2026-12-29; asset `for-mom-1.1.1.apk`.
+- **APK size:** 257,497,734 bytes (245.6 MiB), 596 ZIP entries. Up from 114,650,316 bytes in
+  v1.1.0 because all AI models are now inside the APK.
+- **APK SHA-256:** `f5efef84b5cdf5b4cfb5715f1d732f3c2bd8cb1d5af08642df5dd08b125f643a`
+  (matches the GitHub release asset digest).
+
+Verification performed on the downloaded release APK (both by `scripts/verify_apk.py` in CI and
+again locally on the downloaded file):
+
+- **ZIP integrity:** archive opens and lists cleanly (596 entries).
+- **Signature:** `apksigner verify` passes, APK Signature Scheme v2, 1 signer, certificate
+  `CN=Android Debug, O=Android, C=US` (SHA-256
+  `8dc3e13f49c6f7d55814e88cf34ff27693a22072a2ce015f9f711530749d11c1`); same personal-use debug
+  key as earlier releases.
+- **Version metadata:** `com.formom.app`, versionCode `5`, versionName `1.1.1`, minSdk 29,
+  targetSdk 34, label `For Mom`.
+- **Permissions:** RECORD_AUDIO, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION,
+  POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, WAKE_LOCK, and the AndroidX
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. **No `android.permission.INTERNET`.**
+- **Native libraries:** `native-code: 'arm64-v8a' 'armeabi-v7a'`; both ABIs contain
+  `libtinyasr_jni.so`, `libonnxruntime.so`, `libonnxruntime4j_jni.so`, `libonnxsherpaX.so`,
+  `libsherpa-onnx-c-api.so`, `libsherpa-onnx-cxx-api.so`, `libsherpa-onnx-jni.so`. No x86 libs.
+- **Bundled model assets (once, not per ABI; 189,347,237 bytes total):** all 11 files are present
+  with the expected size and SHA-256:
+  `assets/models/tinyasr/{en-fa.tzf, silero_vad.onnx, tinylid.bin, tinypar.tpar}`,
+  `assets/models/vad/silero_vad.onnx`, `assets/models/tts/vits-piper-fa.tar.bz2` (stored
+  compressed), and `assets/models/mt/{encoder_model_quantized.onnx,
+  decoder_model_quantized.onnx, decoder_with_past_model_quantized.onnx, tokenizer_source.json,
+  tokenizer_target.json}`.
+- **No Whisper or other ASR files** are present in the APK.
+
+**Not verified:** no phone or emulator was available, so the signed release APK was not installed
+and the first-launch setup, offline clean install and Persian live dubbing on a device were not
+executed. Those checks remain open; see "Not tested on a device" above.
