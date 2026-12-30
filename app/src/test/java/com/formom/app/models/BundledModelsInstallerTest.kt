@@ -151,6 +151,10 @@ class BundledModelsInstallerTest {
             ModelCatalog.TTS_TOKENS_SHA256,
             BundledModelsInstaller.sha256(File(d.root, ModelCatalog.TTS_TOKENS))
         )
+        assertEquals(
+            ModelCatalog.TTS_VOCODER_SHA256,
+            BundledModelsInstaller.sha256(File(d.root, ModelCatalog.TTS_VOCODER))
+        )
         assertTrue(File(d.root, "${ModelCatalog.TTS_ESPEAK_DIR}/fa_dict").isFile)
         assertTrue(ModelCatalog.isReady(d.root))
     }

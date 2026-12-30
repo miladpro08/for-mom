@@ -4,14 +4,14 @@ import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.formom.app.models.ModelCatalog
 import java.io.Closeable
 import java.io.File
 
 /**
- * Offline Persian voice: Piper "gyro" medium (int8), run by sherpa-onnx with
- * espeak-ng data for Persian phonemes. Sample rate is 22050 Hz.
+ * Offline female Iranian Persian voice: Khadijah Matcha TTS with HiFi-GAN,
+ * run by sherpa-onnx using bundled eSpeak-ng Persian phonemization data.
  */
 class PersianTts private constructor(
     private val tts: OfflineTts,
@@ -56,10 +56,13 @@ class PersianTts private constructor(
         fun load(modelsDir: File, threads: Int): PersianTts {
             val config = OfflineTtsConfig(
                 model = OfflineTtsModelConfig(
-                    vits = OfflineTtsVitsModelConfig(
-                        model = File(modelsDir, ModelCatalog.TTS_MODEL).absolutePath,
+                    matcha = OfflineTtsMatchaModelConfig(
+                        acousticModel = File(modelsDir, ModelCatalog.TTS_MODEL).absolutePath,
+                        vocoder = File(modelsDir, ModelCatalog.TTS_VOCODER).absolutePath,
                         tokens = File(modelsDir, ModelCatalog.TTS_TOKENS).absolutePath,
-                        dataDir = File(modelsDir, ModelCatalog.TTS_ESPEAK_DIR).absolutePath
+                        dataDir = File(modelsDir, ModelCatalog.TTS_ESPEAK_DIR).absolutePath,
+                        lexicon = "",
+                        lengthScale = 1.0f
                     ),
                     numThreads = threads,
                     debug = false,

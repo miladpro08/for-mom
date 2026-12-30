@@ -62,7 +62,8 @@ class ModelCatalogTest {
     fun ttsFolderIsReadyWithFlatFiles() {
         val dir = temp.newFolder("tts-tmp")
         sparse(java.io.File(dir, ModelCatalog.TTS_MODEL_FILE), ModelCatalog.TTS_MODEL_BYTES)
-        java.io.File(dir, "tokens.txt").writeText("a".repeat(1000))
+        sparse(java.io.File(dir, ModelCatalog.TTS_VOCODER_FILE), ModelCatalog.TTS_VOCODER_BYTES)
+        sparse(java.io.File(dir, "tokens.txt"), ModelCatalog.TTS_TOKENS_BYTES)
         val faDict = java.io.File(java.io.File(dir, "espeak-ng-data"), "fa_dict")
         faDict.parentFile?.mkdirs()
         faDict.writeText("fa")

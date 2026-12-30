@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="youtube_bad_link">لینک یوتیوب درست نیست. یک لینک مثل https://youtu.be/... بگذارید.</string>
+    <string name="youtube_starting">در حال خواندن اطلاعات ویدیو…</string>
+    <string name="youtube_found_track">زبان ویدیو: %1$s. در حال گرفتن متن ویدیو…</string>
+    <string name="youtube_no_captions">این ویدیو متن آماده ندارد. به صفحهٔ اصلی برگردید و «دوبلهٔ زنده» را بزنید.</string>
+    <string name="youtube_loading_models">در حال آماده کردن صدای فارسی…</string>
+    <string name="youtube_translating">در حال ترجمه: %1$d از %2$d</string>
+    <string name="youtube_generic_error">مشکلی پیش آمد. اینترنت را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="youtube_translation_failed">مدل ترجمه کار نکرد.</string>
+    <string name="youtube_ready">آماده است: %1$d جمله. %2$s دکمهٔ پخش ویدیو را بزنید.</string>
+    <string name="youtube_press_play">دکمهٔ پخش ویدیو را بزنید</string>
+    <string name="youtube_list_truncated">برای خوانایی، فقط ۲۰۰ جملهٔ اول اینجا نشان داده شده است.</string>
+    <string name="youtube_mode_direct">متن اصلی فارسی است.</string>
+    <string name="youtube_mode_local">ترجمه روی گوشی انجام شد.</string>
+    <string name="youtube_mode_youtube">ترجمه از متن یوتیوب (زبان %1$s).</string>
+    <string name="youtube_embed_error">ویدیو در این صفحه پخش نمی‌شود (کد %1$d). دکمهٔ «باز کردن در برنامهٔ یوتیوب» را بزنید و از دوبلهٔ زنده استفاده کنید.</string>
+    <string name="youtube_main_bad_link">لینک یوتیوب درست نیست. یک لینک مثل https://youtu.be/... بگذارید.</string>
     <string name="app_name">For Mom</string>
 </resources>

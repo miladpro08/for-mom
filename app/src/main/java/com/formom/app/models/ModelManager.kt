@@ -8,7 +8,7 @@ import java.io.File
 /**
  * Local model setup for For Mom.
  *
- * All AI models (TinyASR, Silero VAD, Persian Piper voice, Marian English → Persian translation)
+ * All AI models (TinyASR, Silero VAD, Khadijah female Persian Matcha TTS voice, Marian English → Persian translation)
  * are built into the APK as assets. There is no downloader and no network code: the first launch
  * verifies and unpacks the bundled files into private storage, and later launches reuse the
  * verified local copy. Call [prepare] from a background thread (it is CPU and disk heavy).

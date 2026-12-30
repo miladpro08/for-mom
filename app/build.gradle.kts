@@ -13,8 +13,8 @@ android {
         applicationId = "com.formom.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.1.1"
+        versionCode = 8
+        versionName = "1.2.2"
 
         ndk {
             // Phones with Android 10+ are almost all arm64. Keep 32-bit ARM for older budget phones.
@@ -22,11 +22,22 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            // A stable key that is kept in the repository so every preview build has the same
+            // signature. This lets an updated APK install over a previous one instead of failing
+            // with "App not installed" because of a changed (ephemeral) debug certificate.
+            storeFile = file("../keystore/for-mom.jks")
+            storePassword = System.getenv("FORMOM_STORE_PASSWORD") ?: "formom-store"
+            keyAlias = "formom"
+            keyPassword = System.getenv("FORMOM_STORE_PASSWORD") ?: "formom-store"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Personal-use APK: signed with the Android debug key so it can be installed directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

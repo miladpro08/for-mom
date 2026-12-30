@@ -3,8 +3,7 @@
 For Mom combines the following open components and model files. The model files are not stored in
 the source repository; the CI workflow stages them from their public release locations (pinned
 commits/URLs), verifies every file by SHA-256 and packages them inside the APK under
-`assets/models/`. The app itself never downloads models: it verifies and unpacks the bundled files
-and has no `INTERNET` permission.
+`assets/models/`. The app itself never downloads models: it verifies and unpacks the bundled files.
 
 | Component | License / terms | Link |
 |---|---|---|
@@ -30,6 +29,13 @@ GPL-3.0-or-later with an app-store exception. For Mom distributes no TinyASR bin
 repository; the APK is built from the pinned upstream source by the GitHub Actions workflow, and the
 app source is public at https://github.com/miladpro08/for-mom . `libtinyasr_jni.so` links `libtinyasr.a`
 built from that pinned commit; no TinyASR code is modified.
+
+## Added in 1.2.0 (preview)
+
+| Component / source | Notes | Link |
+|---|---|---|
+| YouTube public watch page and caption tracks (`timedtext`, `tlang=fa`) | Used only at the user's request to show subtitles/translation for a link. No download of audio or video, no DRM or access-control bypass. Unofficial interface; subject to YouTube's Terms of Service. | https://www.youtube.com/t/terms |
+| Persian voice candidates evaluated, **not bundled** | `fa_IR-magnoliasis-medium` (Piper; dataset license unknown — rejected), `Kamtera/persian-tts-female-vits` (Coqui VITS, OpenRAIL tag — format conversion needed), `mah92/Khadijah-FA_EN-Matcha-TTS-Model` (Matcha TTS, CC0-1.0 — best candidate, needs vocoder and device test), `vits-piper-fa-haaniye_low` (Mimic3, CC0, low quality — unverified). The bundled voice is still `fa_IR-gyro-medium` (male). | See TEST_REPORT.md |
 
 ## Removed components (For Mom 1.0.x)
 

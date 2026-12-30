@@ -2,16 +2,22 @@ name: Build For Mom APK
 
 on:
   push:
+    branches: [main, feature/youtube-persian-dubbing]
+  pull_request:
     branches: [main]
+  schedule:
+    - cron: "30 5 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: for-mom-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 env:
   TINYASR_COMMIT: ded454fb883c967cbb970a866170ada4b7f85fc9
-  VERSION_NAME: "1.1.1"
-  VERSION_CODE: "5"
 
 jobs:
   build:
@@ -19,6 +25,22 @@ jobs:
     steps:
       - name: Checkout For Mom
         uses: actions/checkout@v4
+
+      - name: Assign unique build version
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          BASE_VERSION="${BASE_VERSION%%-*}"
+          VERSION_NAME="${BASE_VERSION}-build${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$((100000 + GITHUB_RUN_NUMBER))"
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]+\"/versionName = \"${VERSION_NAME}\"/" app/build.gradle.kts
+          {
+            echo "VERSION_NAME=${VERSION_NAME}"
+            echo "VERSION_CODE=${VERSION_CODE}"
+          } >> "$GITHUB_ENV"
+          echo "Building ${VERSION_NAME} (versionCode ${VERSION_CODE})"
 
       - name: Checkout TinyASR (pinned upstream commit)
         uses: actions/checkout@v4
@@ -108,7 +130,9 @@ jobs:
           done
           (cd /tmp/tinyasr-upstream-gz && sha256sum -c /tmp/tinyasr-gz.sha256)
           curl -sSL --fail --retry 3 -o "$A/vad/silero_vad.onnx" "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-          curl -sSL --fail --retry 3 -o "$A/tts/vits-piper-fa.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium-int8.tar.bz2"
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          python3 scripts/prepare_khadijah_tts.py
           MT="onnx-int8"
           for f in encoder_model_quantized.onnx decoder_model_quantized.onnx decoder_with_past_model_quantized.onnx tokenizer_source.json tokenizer_target.json; do
             curl -sSL --fail --retry 3 -o "$A/mt/$f" "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/main/$MT/$f" \
@@ -121,7 +145,6 @@ jobs:
           fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc  app/src/main/assets/models/tinyasr/tinylid.bin
           0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9  app/src/main/assets/models/tinyasr/tinypar.tpar
           9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  app/src/main/assets/models/vad/silero_vad.onnx
-          99bd3b912261c1a87a3f7930555622b36174b3e459e6bc153ba5fc743b931d9d  app/src/main/assets/models/tts/vits-piper-fa.tar.bz2
           62bc743a3db5b6d0e08e8ae3ad656ad6fa27b3937edec93fd0f723d1dd2681be  app/src/main/assets/models/mt/encoder_model_quantized.onnx
           ad147b8729fcd3bcc144d4c2bea7f73bb71ac406eedc593a978aa40fa9e05fd8  app/src/main/assets/models/mt/decoder_model_quantized.onnx
           c6737d83d924b6e808d0129976666e891a4ae6ccbd8473c59a592de404054363  app/src/main/assets/models/mt/decoder_with_past_model_quantized.onnx
@@ -178,6 +201,12 @@ jobs:
             "$TOOLCHAIN/bin/llvm-readelf" -h "app/src/main/jniLibs/$ABI/libtinyasr_jni.so" | grep Machine
           done
 
+      - name: Restore signing key
+        run: |
+          mkdir -p keystore
+          base64 -d keystore/for-mom.jks.b64 > keystore/for-mom.jks
+          ls -l keystore/for-mom.jks
+
       - name: Build release APK
         run: gradle --no-daemon --console=plain assembleRelease
 
@@ -194,11 +223,38 @@ jobs:
           "$BT/apksigner" verify --verbose "$APK"
           echo "APK size: $(stat -c%s "$APK") bytes ($(du -h "$APK" | cut -f1))"
 
+      - name: Generate APK SHA-256
+        run: sha256sum "for-mom-${VERSION_NAME}.apk" > "for-mom-${VERSION_NAME}.apk.sha256"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: for-mom-apk
-          path: for-mom-${{ env.VERSION_NAME }}.apk
+          path: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
+
+      - name: Publish preview prerelease (feature branch, needs device test)
+        if: github.ref == 'refs/heads/feature/youtube-persian-dubbing' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}-preview
+          name: For Mom v${{ env.VERSION_NAME }} preview (needs device test)
+          prerelease: true
+          make_latest: false
+          body: |
+            PREVIEW BUILD for testing on a real phone. Not verified on a device yet.
+
+            - New: Mode A — YouTube link translation. Paste a link, get Persian subtitles and spoken Persian.
+            - Captions: Persian captions are used directly; English captions are translated on the phone with the bundled Marian model; other caption languages use YouTube's Persian caption text.
+            - Memory: release the large English→Persian translator after captions are translated and before loading TTS, reducing peak model memory.
+            - Voice: Khadijah female Persian-English Matcha TTS with HiFi-GAN vocoder; real-device listening and latency validation are still required.
+            - Live mode (Mode B) is unchanged from 1.1.1.
+            - The app now requests INTERNET, used only for YouTube link translation. Models are still bundled.
+            - Unit tests and APK checks passed in CI; real-device tests are still open.
+          files: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -210,11 +266,13 @@ jobs:
           body: |
             For Mom v${{ env.VERSION_NAME }} — all AI models are built into the APK. No model downloads.
 
-            - All AI models are packaged inside the APK: TinyASR (English + Persian en-fa INT4 model, tinylid language ID, silero_vad.onnx, tinypar.tpar), Silero VAD for file mode, the Persian Piper voice, and the Marian English→Persian translator.
+            - All AI models are packaged inside the APK: TinyASR (English + Persian en-fa INT4 model, tinylid language ID, silero_vad.onnx, tinypar.tpar), Silero VAD for file mode, the Khadijah female Persian Matcha TTS voice, and the Marian English→Persian translator.
             - First launch verifies the bundled files (SHA-256), unpacks them atomically into private storage, verifies the extracted files and marks setup complete. Later launches reuse the verified local copy.
-            - No model downloader, no retry/restart loops, no download screen, no INTERNET permission. Model setup never uses the network.
+            - No model downloader, no retry/restart loops, no download screen. Model setup never uses the network. INTERNET is requested only for YouTube link translation.
             - Unchanged: TinyASR-only speech recognition with native JNI, English + Persian recognition, mixed-language live streaming, Silero VAD, Marian translation, Piper Persian TTS, live dubbing, file dubbing, partial + final transcription, audio capture.
             - APK signed with the Android debug key (personal use).
 
             TinyASR: https://github.com/dkaraush/tinyasr (pinned commit ded454fb883c967cbb970a866170ada4b7f85fc9). See NOTICE.md and TEST_REPORT.md in the source repository.
-          files: for-mom-${{ env.VERSION_NAME }}.apk
+          files: |
+            for-mom-${{ env.VERSION_NAME }}.apk
+            for-mom-${{ env.VERSION_NAME }}.apk.sha256
