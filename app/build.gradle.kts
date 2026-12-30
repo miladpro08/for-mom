@@ -22,11 +22,22 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            // A stable key that is kept in the repository so every preview build has the same
+            // signature. This lets an updated APK install over a previous one instead of failing
+            // with "App not installed" because of a changed (ephemeral) debug certificate.
+            storeFile = file("../keystore/for-mom.jks")
+            storePassword = System.getenv("FORMOM_STORE_PASSWORD") ?: "formom-store"
+            keyAlias = "formom"
+            keyPassword = System.getenv("FORMOM_STORE_PASSWORD") ?: "formom-store"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Personal-use APK: signed with the Android debug key so it can be installed directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

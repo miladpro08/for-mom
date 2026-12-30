@@ -54,17 +54,17 @@ object ModelCatalog {
     const val TTS_VOCODER_FILE = "hifigan_v2.onnx"
     const val TTS_VOCODER = "$TTS_DIR/$TTS_VOCODER_FILE"
     const val TTS_ESPEAK_DIR = "$TTS_DIR/espeak-ng-data"
-    const val TTS_TAR_BYTES = 1L
-    const val TTS_ARCHIVE_SHA256 = "pending"
-    const val TTS_MODEL_BYTES = 1L
+    const val TTS_TAR_BYTES = 80064875L
+    const val TTS_ARCHIVE_SHA256 = "2a11571f0f4f3211567a1487b4c0cccf9bfb820528671797549c9ae8e758cd4d"
+    const val TTS_MODEL_BYTES = 74274830L
     const val TTS_MODEL_SHA256 = "f787627c08c782fc47b7d3a8131cfa25e58eb3a9de117a39723f36cab9c682bc"
-    const val TTS_VOCODER_BYTES = 1L
+    const val TTS_VOCODER_BYTES = 3749714L
     const val TTS_VOCODER_SHA256 = "a41d404cce7924493540238da5b30a4bc14b6ddaf1a37f3c79fa4f59548c19f0"
     const val TTS_TOKENS_BYTES = 940L
-    const val TTS_TOKENS_SHA256 = "pending"
+    const val TTS_TOKENS_SHA256 = "a150821b57f584b5b76219e3d26441d85b857a4ea55675eafa9168c79bdfa54c"
     const val TTS_ARCHIVE_PREFIX = "matcha-tts-fa_en-khadijah/"
     // Total unpacked Matcha model, vocoder, tokens and eSpeak-ng assets (set by CI staging).
-    const val TTS_EXTRACTED_BYTES = 1L
+    const val TTS_EXTRACTED_BYTES = 96017135L
 
     // English -> Persian Marian translation model (int8 ONNX)
     const val MT_DIR = "mt/marian-en-fa"
