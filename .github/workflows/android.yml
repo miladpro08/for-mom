@@ -201,6 +201,12 @@ jobs:
             "$TOOLCHAIN/bin/llvm-readelf" -h "app/src/main/jniLibs/$ABI/libtinyasr_jni.so" | grep Machine
           done
 
+      - name: Restore signing key
+        run: |
+          mkdir -p keystore
+          base64 -d keystore/for-mom.jks.b64 > keystore/for-mom.jks
+          ls -l keystore/for-mom.jks
+
       - name: Build release APK
         run: gradle --no-daemon --console=plain assembleRelease
 
